@@ -352,3 +352,9 @@ textarea{width:100%;border-radius:14px;border:1px solid var(--line);background:v
 #dtPrev img{max-height:560px}
 @media(max-width:480px){header .views{width:100%}.views a{flex:1;text-align:center;padding:7px 6px}}
 #detect{scroll-margin-top:400px}
+/* nothing to compare: keep only what is useful */
+.nofind .gauge,.nofind .tiles,.nofind .mapwrap,.nofind .pgrid{display:none}.nofind .over{grid-template-columns:minmax(0,1fr)}
+.nofind .verdict{font-size:clamp(24px,3vw,34px)}
+.need{border-color:var(--acc)}.need .crow{flex-wrap:wrap}.need .inp{flex:1 1 260px;width:auto}
+#aiBody,#dtBody{scroll-margin-top:90px}
+.zhead .btn{flex:none}

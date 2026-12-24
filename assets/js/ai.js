@@ -2,9 +2,9 @@
    wrong hands, cut-out edges, and details that don't match the reference photos.
    Two uses: "check" compares the design with the photos in the workspace; "detect" (the AI Detection tab) needs one image only.
    Runs on the viewer's own Claude account when Retrace is opened inside Claude, or on the user's own Gemini API key elsewhere. */
-import { $, $$, clamp, esc, store, toast, ctx, draw, fmtB } from './util.js?v=7';
-import { S, loadAsset } from './engine.js?v=7';
-import { save } from './ui.js?v=7';
+import { $, $$, clamp, esc, store, toast, ctx, draw, fmtB } from './util.js?v=8';
+import { S, loadAsset } from './engine.js?v=8';
+import { save } from './ui.js?v=8';
 
 const AR={title:'فحص بالـ AI',major:'مهم',minor:'بسيط',ref:'الأصل',des:'الديزاين',fix:'الحل',ok:'اللي طلع سليم',none:'مفيش أخطاء واضحة في الديزاين.',dl:'تنزيل الصورة بالدواير',copy:'نسخ القايمة',n:n=>`عدد الملاحظات: ${n}`,
   ai:{likely:'غالبًا فيه AI',possible:'ممكن يكون فيه AI',unlikely:'مفيش علامات AI واضحة'},note:'الفحص ده رأي نموذج AI، وممكن يغلط أو يفوّت حاجة. راجع كل نقطة على الصورة قبل ما تبعتها للديزاينر.',wait:'بيفحص اللوجوهات والكتابة والإيدين والتفاصيل…',stop:'إيقاف',again:'فحص تاني',
@@ -17,6 +17,7 @@ const EN={title:'AI inspection',major:'Major',minor:'Minor',ref:'Original',des:'
 const cfg=Object.assign({lang:'ar',auto:true,key:'',model:''},store.get('retrace.ai',{})),keep=()=>store.set('retrace.ai',cfg);
 const L=()=>cfg.lang==='ar'?AR:EN;
 let sample=null,maxImg=0,ctl=null,DT=null;
+const IN_CLAUDE=!!self.claude?.use;let why='',boot=Promise.resolve();   // why: the reason Claude can't be used here
 const BODY={check:'#aiBody',detect:'#dtBody'};
 
 /* ---------- what the model sees: whole images, plus enlarged overlapping tiles so small details are readable ---------- */
@@ -25,7 +26,7 @@ async function shot(A,x,y,w,h,L){const k=Math.min(2.5,L/Math.max(w,h));return jp
 const grid=(A,nx,ny,o=.14)=>{const w=A.w/(nx-(nx-1)*o),h=A.h/(ny-(ny-1)*o),t=[];for(let j=0;j<ny;j++)for(let i=0;i<nx;i++)t.push([i*w*(1-o),j*h*(1-o),w,h]);return t};
 async function pictures(max){
   const D=S.design,P=S.photos.slice(0,3),plan=[{A:D,r:[0,0,D.w,D.h],t:'the whole DESIGN'},...P.map((p,i)=>({A:p,r:[0,0,p.w,p.h],t:`the whole REFERENCE photo ${i+1}`}))];
-  const land=D.w>D.h,dt=grid(D,land?3:2,land?2:3).map((r,i)=>({A:D,r,t:`enlarged part ${i+1} of the DESIGN`}));
+  const land=D.w>D.h,left=max-plan.length,G=(land?[[3,2],[2,2],[2,1]]:[[2,3],[2,2],[1,2]]).find(g=>g[0]*g[1]<=left),dt=!G?[]:grid(D,...G).map((r,i)=>({A:D,r,t:`enlarged part ${i+1} of the DESIGN`}));
   const rt=P.slice(0,1).flatMap(p=>grid(p,2,p.h>p.w*1.2?3:2).map((r,i)=>({A:p,r,t:`enlarged part ${i+1} of REFERENCE photo 1`})));
   const all=[...plan,...dt,...rt].slice(0,max);
   for(const q of all)q.blob=await shot(q.A,...q.r,1300);return all}
@@ -118,7 +119,7 @@ async function ask(pics,signal,text,again){
   const parts=[];for(let i=0;i<pics.length;i++){parts.push({text:`Image ${i+1}: ${pics[i].t}`},{inlineData:{mimeType:'image/jpeg',data:await b64(pics[i].blob)}})}parts.push({text});
   const j=await gFetch(`models/${encodeURIComponent(cfg.model)}:generateContent`,cfg.key,{contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json'}},signal);
   const out=(j.candidates?.[0]?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||'').join('');if(!out)throw{code:'refused'};return parse(out)}
-const WHY={not_granted:'Claude was not allowed for this page. Reload and allow it to run the inspection.',sampling_disabled:'Claude is not available on this account.',rate_limited:'Usage limit reached. Try again later.',rate:'The API key reached its limit. Wait a little or pick another model.',key:'Google did not accept this API key.',net:'Could not reach the AI service. Check your connection.',json:'The answer was cut off. Try again.',invalid_json:'The answer was cut off. Try again.',refused:'The AI declined to inspect these images.',session_expired:'Sign in to Claude again.'};
+const WHY={no_view:'Claude is not available in this view. Open the Retrace artifact in its own tab on claude.ai, then try again.',images_unavailable:'This view cannot send images to Claude. Open the Retrace artifact in its own tab on claude.ai, or update the Claude app, then try again.',upstream_error:'The connection to Claude was interrupted. Try again.',image_rejected:'Claude could not read one of the images. Try a JPEG or PNG version.',not_granted:'Claude was not allowed for this page. Reload and allow it to run the inspection.',sampling_disabled:'Claude is not available on this account.',rate_limited:'Usage limit reached. Try again later.',rate:'The API key reached its limit. Wait a little or pick another model.',key:'Google did not accept this API key.',net:'Could not reach the AI service. Check your connection.',json:'The answer was cut off. Try again.',invalid_json:'The answer was cut off. Try again.',refused:'The AI declined to inspect these images.',session_expired:'Sign in to Claude again.'};
 
 /* ---------- running ---------- */
 const ready=()=>!!sample||!!(cfg.key&&cfg.model);
@@ -129,13 +130,25 @@ async function check(my,again){const D=S.design,pics=await pictures(sample?maxIm
   return{kind:'check',D,lang:cfg.lang,ai:['likely','possible','unlikely'].includes(j?.ai)?j.ai:'possible',why:String(j?.why||''),list,ok:(Array.isArray(j?.ok)?j.ok:[]).slice(0,12).map(String)}}
 async function inspect(kind='check',again=false){
   if(ctl)return toast('An AI check is already running');if(!(kind==='detect'?DT:S.design))return toast(kind==='detect'?'Add an image first':'Add a design first');
-  if(!ready()){$('#aiSet').open=true;$('#aiSet').scrollIntoView({behavior:'smooth',block:'center'});$('#aiKey')?.focus({preventScroll:true});return toast('Connect an AI first')}
+  if(!ready()&&IN_CLAUDE&&!why){waiting(kind);await boot;if(ctl||!(kind==='detect'?DT:S.design))return}
+  if(!ready())return connectCard(kind);
   const my=ctl=new AbortController(),t=L(),el=$(BODY[kind]),name=kind==='detect'?t.dt:t.title;my.kind=kind;$('#aiGo').disabled=$('#dtGo').disabled=true;
   el.innerHTML=`<div class="card aic" dir="${cfg.lang==='ar'?'rtl':'ltr'}"><h3>${name}</h3><div class="aiw"><i></i><span>${t.wait}</span><button class="btn sm">${t.stop}</button></div></div>`;el.querySelector('button').addEventListener('click',()=>my.abort());
   el.scrollIntoView({behavior:'smooth',block:kind==='detect'?'center':'start'});if(kind==='detect')$('#dtPrev').classList.add('scanning');
   try{const R=await(kind==='detect'?detect:check)(my,again);if(my.signal.aborted)throw{code:'cancelled'};render(R)}
-  catch(e){if(e?.code==='cancelled')el.innerHTML='';else{console.warn('AI inspection',e);el.innerHTML=`<div class="card aic"><h3>${kind==='detect'?EN.dt:EN.title}</h3><p>${esc(WHY[e?.code]||'The AI inspection failed. Try again.')}</p>${e?.code==='api'?`<p class="small muted">${esc(e.message)}</p>`:''}</div>`}}
+  catch(e){if(e?.code==='cancelled')el.innerHTML='';else{console.warn('AI inspection',e);el.innerHTML=`<div class="card aic"><h3>${kind==='detect'?EN.dt:EN.title}</h3><p>${esc(WHY[e?.code]||'The AI inspection failed. Try again.')}</p>${e?.message||e?.code?`<p class="small muted">${esc(e.code||'')} ${esc(e.message||'')}</p>`:''}<div class="actions"><button class="btn pri">Try again</button></div></div>`;el.querySelector('.btn').addEventListener('click',()=>inspect(kind,true))}}
   finally{ctl=null;$('#aiGo').disabled=$('#dtGo').disabled=false;$('#dtPrev').classList.remove('scanning')}}
+
+/* No AI connected: say so where the findings would be, with the way to connect right there. Never fail silently. */
+function waiting(kind){const el=$(BODY[kind]);el.innerHTML='<div class="card aic"><div class="aiw"><i></i><span>Connecting to Claude. If it asks for permission, allow it…</span></div></div>';el.scrollIntoView({behavior:'smooth',block:'start'})}
+function connectCard(kind){const el=$(BODY[kind]);
+  el.innerHTML=`<div class="card aic need"><h3>${IN_CLAUDE?'Claude could not start the mistake check':'One step left: find the mistakes'}</h3>
+   <p>Distorted logos, melted engravings and wrong hands can only be found by an AI that looks at the picture. ${IN_CLAUDE?esc(WHY[why]||'Claude is not available in this view.'):'No AI is connected on this browser yet, so <b>that check has not run</b>.'}</p>
+   ${IN_CLAUDE?'<div class="actions"><button class="btn pri" data-b="retry">Try again</button></div>':`<form class="crow"><input class="inp" type="password" autocomplete="off" placeholder="Paste your Gemini API key" aria-label="Gemini API key"><button class="btn pri">Connect and find mistakes</button></form>
+   <p class="small muted" style="margin-top:10px">Get a key from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>. You do this once: the key stays in this browser. Your images are sent to Google when the check runs.</p>`}</div>`;
+  el.querySelector('form')?.addEventListener('submit',async e=>{e.preventDefault();const i=el.querySelector('input'),b=el.querySelector('button');b.disabled=true;if(await connect(i.value.trim()))inspect(kind);else b.disabled=false});
+  el.querySelector('[data-b=retry]')?.addEventListener('click',()=>{why='';start();inspect(kind)});
+  el.scrollIntoView({behavior:'smooth',block:'start'})}
 
 /* ---------- results ---------- */
 function marked(R){const{D,list}=R,k=Math.min(1,2400/Math.max(D.w,D.h)),W=Math.round(D.w*k),H=Math.round(D.h*k),c=draw(D.img,W,H),x=ctx(c),u=Math.max(W,H)/1500,r=25*u,used=[];
@@ -166,16 +179,18 @@ function render(R){const t=R.lang==='ar'?AR:EN,el=$(BODY[R.kind]),q=s=>el.queryS
   q('[data-b=re]').addEventListener('click',()=>inspect(R.kind,true))}
 
 /* ---------- setup ---------- */
-function status(){const s=$('#aiState');s.textContent=sample?'Uses your Claude account':ready()?`Connected: ${cfg.model}`:'Not connected';s.className='small '+(ready()?'v-original':'muted');$('#aiOwn').classList.toggle('hide',!!sample);$('#aiCl').classList.toggle('hide',!sample);$('#aiForget').classList.toggle('hide',!cfg.key)}
+function status(){const s=$('#aiState');s.textContent=sample?'Uses your Claude account':IN_CLAUDE?(why?'Claude is not available in this view':'Connecting to Claude…'):ready()?`Connected: ${cfg.model}`:'Not connected';s.className='small '+(ready()?'v-original':'muted');$('#aiOwn').classList.toggle('hide',IN_CLAUDE);$('#aiCl').classList.toggle('hide',!IN_CLAUDE);$('#aiForget').classList.toggle('hide',!cfg.key)}
 function models(list){const s=$('#aiModel');s.innerHTML=list.map(m=>`<option>${esc(m)}</option>`).join('');s.disabled=!list.length;if(list.includes(cfg.model))s.value=cfg.model;else cfg.model=list[0]||''}
 $('#aiLang').value=cfg.lang;$('#aiAuto').checked=cfg.auto;if(cfg.model)models([cfg.model]);
 $('#aiLang').addEventListener('change',e=>{cfg.lang=e.target.value;keep()});$('#aiAuto').addEventListener('change',e=>{cfg.auto=e.target.checked;keep()});
 $('#aiModel').addEventListener('change',e=>{cfg.model=e.target.value;keep();status()});
-$('#aiForm').addEventListener('submit',async e=>{e.preventDefault();const key=$('#aiKey').value.trim();if(!key)return;const b=$('#aiConn');b.disabled=true;
-  try{const l=await gModels(key);if(!l.length)throw{code:'api',message:'No usable models on this key'};cfg.key=key;models(l);keep();$('#aiKey').value='';toast('AI connected')}catch(x){toast(WHY[x.code]||x.message||'Could not connect')}b.disabled=false;status()});
+async function connect(key){if(!key)return false;try{const l=await gModels(key);if(!l.length)throw{code:'api',message:'No usable models on this key'};cfg.key=key;models(l);keep();$('#aiKey').value='';toast('AI connected');status();return true}catch(x){toast(WHY[x.code]||x.message||'Could not connect');return false}}
+$('#aiForm').addEventListener('submit',async e=>{e.preventDefault();const b=$('#aiConn');b.disabled=true;await connect($('#aiKey').value.trim());b.disabled=false});
 $('#aiForget').addEventListener('click',()=>{cfg.key='';cfg.model='';keep();models([]);status();toast('Key removed from this browser')});
 $('#aiGo').addEventListener('click',()=>inspect('check'));$('#dtGo').addEventListener('click',()=>inspect('detect'));
-addEventListener('retrace:done',()=>{if(cfg.auto&&ready()&&!S.sample&&!ctl)inspect('check')});
+addEventListener('retrace:done',()=>{if(S.sample||ctl)return;const unused=S.res?.items.some(i=>i.sc.v==='missing');
+  // a design made from another picture has nothing to compare by pixels, so this check is the only one that can answer
+  if(cfg.auto||unused)inspect('check')});
 addEventListener('retrace:reset',()=>{if(ctl?.kind==='check')ctl.abort();$('#aiBody').innerHTML=''});
 /* ---------- AI Detection tab: one image, no reference ---------- */
 async function setDT(f){if(!f)return;try{const a=await loadAsset(f);if(ctl?.kind==='detect')ctl.abort();if(DT)URL.revokeObjectURL(DT.url);DT=a;$('#dtBody').innerHTML='';$('#dtImg').src=a.url;$('#dtMeta').textContent=`${a.name} · ${a.w}×${a.h} · ${fmtB(a.size)}`;$('#dtPrev').classList.add('on');$('#dtDrop').classList.add('hide');
@@ -190,5 +205,7 @@ addEventListener('paste',e=>{if(document.body.dataset.view!=='detect')return;con
 const panel=()=>{const d=location.hash==='#detect';$(d?'#aiSlotD':'#aiSlotC').append($('#aiSet'))};addEventListener('hashchange',panel);panel();
 
 status();
-(async()=>{try{const s=await self.claude?.use?.('sample');if(!s)return;const l=await s.limits();if(l.images){sample=s;maxImg=l.images.maxCount;status()}}catch(e){}})();
+function start(){boot=(async()=>{if(!IN_CLAUDE)return;try{const s=await self.claude.use('sample');if(!s){why='no_view';return}const l=await s.limits().catch(()=>null);
+  if(l&&!l.images){why='images_unavailable';return}maxImg=l?.images?.maxCount||4;sample=s}catch(e){why=e?.code||'no_view'}finally{status()}})()}
+start();
 export { inspect };

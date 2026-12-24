@@ -64,7 +64,7 @@ The live site is built from the `gh-pages` branch. Push changes to `main`, then 
 When you change CSS or JS, bump every `?v=` number together: in `index.html`, in `sw.js` (and its `CACHE` name) and in the `import` lines of all files in `assets/js`. Every file must use the same number, otherwise a browser can mix old cached files with new ones and the page stops working:
 
 ```bash
-sed -i 's/?v=7/?v=8/g' index.html sw.js assets/js/*.js && sed -i 's/retrace-v7/retrace-v8/' sw.js
+sed -i 's/?v=8/?v=9/g' index.html sw.js assets/js/*.js && sed -i 's/retrace-v8/retrace-v9/' sw.js
 ```
 
 ## Limits

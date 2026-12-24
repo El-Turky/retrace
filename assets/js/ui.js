@@ -1,8 +1,8 @@
 /* Retrace · ui — workspace, results, viewers, logo marks, exports and history */
-import { $, $$, clamp, RM, frame, esc, pct, fmtB, store, toast, cv, ctx, draw, pix, gray, blur, corr, ramp, HOT } from './util.js?v=7';
-import { S, ST, loadAsset, srcOf, locate, compare, VL, TYPES, MARKS, score, explain } from './engine.js?v=7';
-import { grain, mkLand, mkShop, mkCan, logoNova } from './demo.js?v=7';
-import { countTo, scramble, typeText, observe } from './fx.js?v=7';
+import { $, $$, clamp, RM, frame, esc, pct, fmtB, store, toast, cv, ctx, draw, pix, gray, blur, corr, ramp, HOT } from './util.js?v=8';
+import { S, ST, loadAsset, srcOf, locate, compare, VL, TYPES, MARKS, score, explain } from './engine.js?v=8';
+import { grain, mkLand, mkShop, mkCan, logoNova } from './demo.js?v=8';
+import { countTo, scramble, typeText, observe } from './fx.js?v=8';
 
 /* ================= settings ================= */
 $('#sens').value=ST.sens;$('#sensV').textContent=ST.sens;$('#prec').value=ST.prec;$('#recol').checked=ST.recol;$('#mirr').checked=ST.mirr;
@@ -66,7 +66,7 @@ function overall(){const R=S.res,found=R.items.filter(i=>i.sc.v!=='missing');
   const n=found.reduce((s,i)=>s+i.sc.regs.length,0),counts={removed:0,changed:0,added:0,recoloured:0};found.forEach(i=>Object.keys(counts).forEach(k=>counts[k]+=i.sc.counts[k]));
   const marks=found.flatMap(i=>i.sc.marks),badMarks=marks.filter(m=>m.status!=='intact'&&m.status!=='hidden').length,changedPh=found.filter(i=>i.sc.v==='changed').length;
   let title,cls,sub;
-  if(!found.length){title='Not made from these photos';cls='v-missing';sub='The design does not contain these photos, so there are no pixels to compare. Use the AI inspection to check its logos, text, hands and objects by eye.'}
+  if(!found.length){title='Not made from these photos';cls='v-missing';sub='The design does not contain these photos, so there are no pixels to compare. Its mistakes are found by the AI inspection above.'}
   else if(!changedPh){title='No content changes found';cls='v-original';sub=`Everything in ${found.length>1?'the photos':'the photo'} is still there. Differences are only colour grading, filters, scaling or compression.${marks.length?` All ${marks.length} marked logo${marks.length>1?'s are':' is'} intact.`:''}`}
   else{title=`${n||badMarks} content change${(n||badMarks)===1?'':'s'} found`;cls='v-local';
     sub=`${Object.entries(counts).filter(e=>e[1]).map(([k,v])=>`${v} ${TYPES[k].t.toLowerCase()}`).join(' · ')||'Marked logos differ'} in ${changedPh} of ${found.length} photo${found.length>1?'s':''}. Colour grading and filters are ignored.${marks.length?` Marked logos: ${marks.length-badMarks} intact, ${badMarks} not.`:''}`}
@@ -77,6 +77,7 @@ function overall(){const R=S.res,found=R.items.filter(i=>i.sc.v!=='missing');
 const lvl=s=>s<.04?'None':s<.1?'Light':s<.22?'Moderate':'Strong';
 function renderAll(){
   const R=S.res,O=overall();R.O=O;const arc=2*Math.PI*88,frac=O.found?O.changedPh/O.found:0,ringCol=O.found?(O.changedPh?'var(--acc)':'var(--ok)'):'var(--mute)';
+  $('#resBody').classList.toggle('nofind',!O.found);   // nothing to compare: drop the empty dial, counters and map
   $('#resBody').innerHTML=`
   <div class="card reveal">
     <div class="over">

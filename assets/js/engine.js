@@ -1,6 +1,6 @@
 /* Retrace · engine — locating photos in the design, aligning and comparing them */
-import { $, $$, clamp, RM, frame, esc, pct, fmtB, store, mulberry, toast, cv, ctx, draw, pix, gray, blur, corr, sub, mul, sobel, HOT, COOL, ramp, mapImg, fft1, power2, radial, grayCanvas } from './util.js?v=7';
-import { featureLocate } from './features.js?v=7';
+import { $, $$, clamp, RM, frame, esc, pct, fmtB, store, mulberry, toast, cv, ctx, draw, pix, gray, blur, corr, sub, mul, sobel, HOT, COOL, ramp, mapImg, fft1, power2, radial, grayCanvas } from './util.js?v=8';
+import { featureLocate } from './features.js?v=8';
 
 /* ================= state ================= */
 const S={photos:[],design:null,res:null,lastCard:null,zone:'P',busy:false};
@@ -288,7 +288,7 @@ function score(c,conf,marks,flip,manual){const inl=c.rect.inl||0,U=c.view;
   const counts={removed:0,changed:0,added:0,recoloured:0};regs.forEach(r=>counts[r.type]++);
   return{v,T,ch,chPct:cn/mc,regs,marks:mk,counts}}
 function explain(it){const s=it.sc,c=it.c;
-  if(s.v==='missing')return`This design doesn't contain this photo: none of the photo's own details line up with it. If it shows the same person or object, it was made from a different picture or generated, so there is nothing to compare pixel by pixel. Run the AI inspection to compare logos, text, hands and objects by eye. If you know the photo is in there, use Adjust placement.`;
+  if(s.v==='missing')return`This design doesn't contain this photo: none of the photo's own details line up with it. If it shows the same person or object, it was made from a different picture or generated, so there is nothing to compare pixel by pixel. The AI inspection compares logos, text, hands and objects by eye. If you know the photo is in there, use Adjust placement.`;
   const f=c.shift<.04?'':` Colour grading and filters (${c.shift<.1?'light':c.shift<.22?'moderate':'strong'}) were detected and ignored.`;
   if(s.v==='unchanged')return`Everything in the original photo is still there with the same shapes.${f}${s.marks.length?` All ${s.marks.length} marked area${s.marks.length>1?'s are':' is'} intact.`:''}`;
   const parts=Object.entries(s.counts).filter(e=>e[1]).map(([k,v])=>`${v} ${TYPES[k].t.toLowerCase()}`);

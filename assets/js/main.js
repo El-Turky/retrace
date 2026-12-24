@@ -1,11 +1,11 @@
 /* Retrace · entry point */
-import './fx.js?v=7';
-import './ui.js?v=7';
-import './ai.js?v=7';
-import './tools.js?v=7';
-import './tour.js?v=7';
+import './fx.js?v=8';
+import './ui.js?v=8';
+import './ai.js?v=8';
+import './tools.js?v=8';
+import './tour.js?v=8';
 
-export const VERSION = '1.4.1';
+export const VERSION = '1.4.2';
 const ver = document.getElementById('ver');
 if (ver) ver.textContent = 'v' + VERSION;
 

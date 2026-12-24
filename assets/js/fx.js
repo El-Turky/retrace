@@ -1,5 +1,5 @@
 /* Retrace · fx — motion text, background animation and scroll reveals */
-import { $, $$, clamp, RM, frame, esc, pct, fmtB, store, mulberry, toast, cv, ctx, draw, pix, gray, blur, corr, sub, mul, sobel, HOT, COOL, ramp, mapImg, fft1, power2, radial, grayCanvas } from './util.js?v=7';
+import { $, $$, clamp, RM, frame, esc, pct, fmtB, store, mulberry, toast, cv, ctx, draw, pix, gray, blur, corr, sub, mul, sobel, HOT, COOL, ramp, mapImg, fft1, power2, radial, grayCanvas } from './util.js?v=8';
 
 function typeText(el,t){clearInterval(el._h);if(RM){el.textContent=t;return}let i=0;el.textContent='';el._h=setInterval(()=>{el.textContent=t.slice(0,++i);if(i>=t.length)clearInterval(el._h)},14)}
 function countTo(el,to,dur=900){const from=+el.dataset.v||0;el.dataset.v=to;if(RM){el.textContent=to;return}const t0=performance.now();const st=t=>{const k=clamp((t-t0)/dur),e=1-Math.pow(1-k,3);el.textContent=Math.round(from+(to-from)*e);if(k<1)requestAnimationFrame(st)};requestAnimationFrame(st)}
