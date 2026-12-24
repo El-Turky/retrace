@@ -2,8 +2,9 @@
 import './fx.js';
 import './ui.js';
 import './tools.js';
+import './tour.js';
 
-export const VERSION = '1.1.0';
+export const VERSION = '1.2.0';
 const ver = document.getElementById('ver');
 if (ver) ver.textContent = 'v' + VERSION;
 

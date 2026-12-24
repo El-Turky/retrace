@@ -12,10 +12,11 @@ Drop in the original photos and a finished design. Retrace finds each photo insi
 - **Logo marks**: mark the logos that matter on each photo and get a status for each (intact, removed, changed, recoloured, hidden by the layout).
 - **Viewer**: changes, side by side, swipe, onion skin, blink, shape map, colour map, difference, edges, plus a loupe.
 - Placement editor, HTML/JSON reports, history, keyboard shortcuts (`?`), offline support and install as an app.
+- **Tutorial** button: a step-by-step guided tour of either tool, with an optional walkthrough of real results on a generated sample set. The page starts empty.
 
 ## Social tools
 
-- **Crop & resize**: 9:16, 4:5, 3:4, 1:1, 16:9, 4:3, 2:3, 3:2, 1.91:1, free and custom ratios; platform sizes for Instagram, TikTok, Facebook, X, LinkedIn, YouTube, Pinterest, Snapchat, WhatsApp and Threads; safe-zone, thirds, profile-grid and profile-picture overlays; rotate, flip, batch crop.
+- **Crop & resize**: 9:16, 4:5, 3:4, 1:1, 16:9, 4:3, 2:3, 3:2, 1.91:1, free and custom ratios; platform sizes for Instagram, TikTok, Facebook, X, LinkedIn, YouTube, Pinterest, Snapchat, WhatsApp and Threads; safe-zone, thirds, profile-grid and profile-picture overlays; rotate, flip, batch crop; Undo, Redo (Ctrl+Z / Ctrl+Shift+Z) and Reset to the original photo.
 - **Compress & convert**: JPEG, WebP or PNG, resize the longest side, target a quality or a maximum file size. Re-saving also strips location and camera data.
 - **Caption counter**: characters, words, hashtags, mentions, emojis and limits for each platform; Instagram preview, line-break fix, duplicate hashtag removal, fancy text.
 - **Carousel & grid**: split a wide image into seamless carousel slides or a 3-column profile grid, numbered in posting order.
@@ -34,6 +35,7 @@ assets/js/demo.js       generated sample photos
 assets/js/fx.js         motion text, background, scroll reveals
 assets/js/ui.js         change check: workspace, results, viewers, exports, history
 assets/js/tools.js      social tools
+assets/js/tour.js       guided tutorial
 sw.js                   offline cache (bump CACHE when files change)
 ```
 

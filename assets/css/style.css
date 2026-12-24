@@ -302,3 +302,24 @@ textarea{width:100%;border-radius:14px;border:1px solid var(--line);background:v
 @media(max-width:600px){.views a{padding:7px 10px;font-size:13.5px}.zrow{grid-template-columns:48px minmax(0,1fr) auto}.zrow .btn{grid-column:1/-1}}
 .crow label{flex:none}.crow input[type=range]{flex:1;min-width:0}.crow select{flex:1;min-width:0}
 .pout{margin-top:12px}
+
+/* tutorial */
+.tutb{display:inline-flex;align-items:center;gap:6px}
+.linkb{background:none;border:0;padding:0;color:var(--acc);font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.tour{position:fixed;inset:0;z-index:200}
+.tour-hole{position:fixed;border-radius:14px;box-shadow:0 0 0 2px var(--acc),0 0 30px rgba(0,0,0,.25);pointer-events:none}
+.tour-tip{position:fixed;width:min(380px,calc(100vw - 24px));background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:18px 18px 14px;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.tour-tip.in{animation:pop .4s cubic-bezier(.2,.8,.2,1)}
+.tour-tip h3{font-size:19px;margin:2px 0 8px}
+.tour-tip p{margin:0;color:var(--mute);font-size:15px;line-height:1.55}
+.tour-n{font-size:12.5px;font-weight:700;letter-spacing:.06em;color:var(--acc)}
+.tour-b{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:14px}
+@media(max-width:600px){.tutb svg{display:none}}
+@media(prefers-reduced-motion:reduce){.tour-hole{transition:none}.tour-tip.in{animation:none}}
+
+.undorow{display:flex;gap:6px;margin-bottom:8px}
+.undorow .btn{display:inline-flex;align-items:center;gap:6px}
+.undorow .btn:disabled{opacity:.4;cursor:not-allowed}
+.btn.danger{background:#e5383b;border-color:#e5383b;color:#fff;margin-left:auto}
+.btn.danger:hover:not(:disabled){background:#c92a2d;border-color:#c92a2d}
+.tour-dim{position:fixed;background:rgba(8,8,10,.62)}

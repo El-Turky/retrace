@@ -43,7 +43,7 @@ function srcDims(it){return it.rot%180?[it.h,it.w]:[it.w,it.h]}
 function rotated(it){const[W,H]=srcDims(it),c=cv(W,H),x=ctx(c);x.translate(W/2,H/2);x.rotate(it.rot*Math.PI/180);if(it.flip)x.scale(-1,1);x.drawImage(it.img,-it.w/2,-it.h/2);return c}
 function fitCrop(it,fill=true){const[W,H]=srcDims(it),r=curRatio();if(!r){it.cr={x:0,y:0,w:W,h:H};return}
   let w=W,h=w/r;if(h>H){h=H;w=h*r}if(!fill){w*=.8;h*=.8}it.cr={x:(W-w)/2,y:(H-h)/2,w,h}}
-async function addCrop(files){const its=await loadAll(files);for(const it of its){it.rot=0;it.flip=false;it.rc=null;fitCrop(it);C.list.push(it)}if(its.length){C.cur=C.list.length-its.length;showCrop()}}
+async function addCrop(files){const its=await loadAll(files);for(const it of its){it.rot=0;it.flip=false;it.rc=null;fitCrop(it);C.list.push(it)}if(its.length){C.cur=C.list.length-its.length;showCrop();commit(true)}}
 bindDrop($('#cDrop'),$('#cFile'),addCrop);
 function showCrop(){const has=C.list.length>0;$('#cDrop').classList.toggle('hide',has);$('#cCv').classList.toggle('hide',!has);
   $('#cStrip').innerHTML=C.list.map((it,i)=>`<button data-i="${i}" class="${i===C.cur?'on':''}" aria-label="Crop ${esc(it.name)}"><img src="${it.url}" alt=""></button>`).join('')+(has?'<button id="cAdd" aria-label="Add more photos" style="font-size:26px;color:var(--mute)">+</button>':'');drawCrop()}
@@ -78,23 +78,42 @@ function overlay(x,X,Y,w,h){const o=C.ov;x.save();x.lineWidth=1.5;
       const mw=d.corner.includes('l')?ax:W-ax,mh=d.corner.includes('t')?ay:H-ay;if(w>mw){w=mw;if(rt)h=w/rt}if(h>mh){h=mh;if(rt)w=h*rt}
       r={w,h,x:d.corner.includes('l')?ax-w:ax,y:d.corner.includes('t')?ay-h:ay}}
     it.cr=r;drawCrop()});
-  c.addEventListener('pointerup',()=>C.drag=null);
+  c.addEventListener('pointerup',()=>{if(C.drag){C.drag=null;commit()}});c.addEventListener('pointercancel',()=>{C.drag=null;commit()});
   c.addEventListener('keydown',e=>{const it=cItem();if(!it)return;const[W,H]=srcDims(it),s=e.shiftKey?20:2,r=it.cr;let h=true;
-    if(e.key==='ArrowLeft')r.x=clamp(r.x-s,0,W-r.w);else if(e.key==='ArrowRight')r.x=clamp(r.x+s,0,W-r.w);else if(e.key==='ArrowUp')r.y=clamp(r.y-s,0,H-r.h);else if(e.key==='ArrowDown')r.y=clamp(r.y+s,0,H-r.h);else h=false;if(h){e.preventDefault();drawCrop()}})}
+    if(e.key==='ArrowLeft')r.x=clamp(r.x-s,0,W-r.w);else if(e.key==='ArrowRight')r.x=clamp(r.x+s,0,W-r.w);else if(e.key==='ArrowUp')r.y=clamp(r.y-s,0,H-r.h);else if(e.key==='ArrowDown')r.y=clamp(r.y+s,0,H-r.h);else h=false;if(h){e.preventDefault();drawCrop()}});c.addEventListener('keyup',e=>{if(e.key.startsWith('Arrow'))commit()})}
 $('#cRatios').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const r=RATIOS.find(x=>x[0]===b.dataset.r);C.ratio=r[1];C.rlabel=r[0];
-  $$('#cRatios button').forEach(x=>x.classList.toggle('on',x===b));$('#cCustom').classList.toggle('hide',r[1]!==-1);C.plat=0;$('#cPlat').value=0;if($('#cSize').value==='plat')$('#cSize').value='orig';C.list.forEach(it=>fitCrop(it));drawCrop()});
-['#cRW','#cRH'].forEach(s=>$(s).addEventListener('input',()=>{C.rlabel=`${$('#cRW').value}:${$('#cRH').value}`;C.list.forEach(it=>fitCrop(it));drawCrop()}));
+  $$('#cRatios button').forEach(x=>x.classList.toggle('on',x===b));$('#cCustom').classList.toggle('hide',r[1]!==-1);C.plat=0;$('#cPlat').value=0;if($('#cSize').value==='plat')$('#cSize').value='orig';C.list.forEach(it=>fitCrop(it));drawCrop();commit()});
+['#cRW','#cRH'].forEach(s=>$(s).addEventListener('input',()=>{C.rlabel=`${$('#cRW').value}:${$('#cRH').value}`;C.list.forEach(it=>fitCrop(it));drawCrop()}));['#cRW','#cRH'].forEach(s=>$(s).addEventListener('change',()=>commit()));
 $('#cPlat').addEventListener('change',e=>{C.plat=+e.target.value;const p=PLAT[C.plat];if(!p[1])return;C.ratio=p[1]/p[2];C.rlabel=`${p[1]}x${p[2]}`;
   $$('#cRatios button').forEach(x=>x.classList.toggle('on',Math.abs((RATIOS.find(r=>r[0]===x.dataset.r)[1])-C.ratio)<.01));$('#cCustom').classList.add('hide');$('#cSize').value='plat';
-  C.list.forEach(it=>fitCrop(it));if(p[1]===1080&&p[2]===1920&&C.ov==='none')setOv('reels');drawCrop()});
+  C.list.forEach(it=>fitCrop(it));if(p[1]===1080&&p[2]===1920&&C.ov==='none')setOv('reels');drawCrop();commit()});
 $('#cSize').addEventListener('change',e=>{$('#cW').classList.toggle('hide',e.target.value!=='custom');if(e.target.value==='plat'&&!C.plat)toast('Pick a platform first');drawCrop()});
 $('#cW').addEventListener('input',drawCrop);
 function setOv(o){C.ov=o;$$('#cOv button').forEach(b=>b.classList.toggle('on',b.dataset.o===o));drawCrop()}
 $('#cOv').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setOv(b.dataset.o)});
-$('#cRot').addEventListener('click',()=>{const it=cItem();if(!it)return;it.rot=(it.rot+90)%360;it.rc=null;fitCrop(it);drawCrop()});
-$('#cFlip').addEventListener('click',()=>{const it=cItem();if(!it)return;it.flip=!it.flip;it.rc=null;drawCrop()});
-$('#cFit').addEventListener('click',()=>{const it=cItem();if(it){fitCrop(it,true);drawCrop()}});
-$('#cCenter').addEventListener('click',()=>{const it=cItem();if(!it)return;const[W,H]=srcDims(it);it.cr.x=(W-it.cr.w)/2;it.cr.y=(H-it.cr.h)/2;drawCrop()});
+$('#cRot').addEventListener('click',()=>{const it=cItem();if(!it)return;it.rot=(it.rot+90)%360;it.rc=null;fitCrop(it);drawCrop();commit()});
+$('#cFlip').addEventListener('click',()=>{const it=cItem();if(!it)return;it.flip=!it.flip;it.rc=null;drawCrop();commit()});
+$('#cFit').addEventListener('click',()=>{const it=cItem();if(it){fitCrop(it,true);drawCrop();commit()}});
+$('#cCenter').addEventListener('click',()=>{const it=cItem();if(!it)return;const[W,H]=srcDims(it);it.cr.x=(W-it.cr.w)/2;it.cr.y=(H-it.cr.h)/2;drawCrop();commit()});
+
+/* undo / redo / reset: every crop move, ratio change, rotation and flip is a step */
+const HIS={stack:[],i:-1,max:200};
+function snap(){return JSON.stringify({ratio:C.ratio,rlabel:C.rlabel,plat:C.plat,rw:$('#cRW').value,rh:$('#cRH').value,size:$('#cSize').value,cur:C.cur,
+  items:C.list.map(it=>({rot:it.rot,flip:it.flip,cr:{x:+it.cr.x.toFixed(2),y:+it.cr.y.toFixed(2),w:+it.cr.w.toFixed(2),h:+it.cr.h.toFixed(2)}}))})}
+function commit(fresh){const s2=snap();if(!fresh&&HIS.stack[HIS.i]===s2)return;HIS.stack.length=HIS.i+1;HIS.stack.push(s2);if(HIS.stack.length>HIS.max)HIS.stack.shift();HIS.i=HIS.stack.length-1;undoUi()}
+function restore(str){const o=JSON.parse(str);C.ratio=o.ratio;C.rlabel=o.rlabel;C.plat=o.plat;$('#cRW').value=o.rw;$('#cRH').value=o.rh;$('#cSize').value=o.size;$('#cPlat').value=o.plat;$('#cW').classList.toggle('hide',o.size!=='custom');
+  o.items.forEach((s3,k)=>{const it=C.list[k];if(!it)return;if(it.rot!==s3.rot||it.flip!==s3.flip)it.rc=null;it.rot=s3.rot;it.flip=s3.flip;it.cr={...s3.cr}});
+  const lab=RATIOS.find(r=>r[1]===C.ratio)?.[0];$$('#cRatios button').forEach(x=>x.classList.toggle('on',lab?x.dataset.r===lab:Math.abs(RATIOS.find(r=>r[0]===x.dataset.r)[1]-C.ratio)<.01));
+  $('#cCustom').classList.toggle('hide',C.ratio!==-1);if(o.cur<C.list.length&&o.cur!==C.cur){C.cur=o.cur;showCrop()}else drawCrop();undoUi()}
+function undo(){if(HIS.i<=0)return;HIS.i--;restore(HIS.stack[HIS.i])}
+function redo(){if(HIS.i>=HIS.stack.length-1)return;HIS.i++;restore(HIS.stack[HIS.i])}
+function undoUi(){$('#cUndo').disabled=HIS.i<=0;$('#cRedo').disabled=HIS.i>=HIS.stack.length-1;$('#cReset').disabled=!cItem()}
+$('#cUndo').addEventListener('click',undo);$('#cRedo').addEventListener('click',redo);
+$('#cReset').addEventListener('click',()=>{const it=cItem();if(!it)return;it.rot=0;it.flip=false;it.rc=null;C.ratio=0;C.rlabel='Free';C.plat=0;$('#cPlat').value=0;if($('#cSize').value==='plat')$('#cSize').value='orig';
+  $$('#cRatios button').forEach(x=>x.classList.toggle('on',x.dataset.r==='Free'));$('#cCustom').classList.add('hide');it.cr={x:0,y:0,w:it.w,h:it.h};drawCrop();commit();toast('Back to the original photo. Undo brings your crop back.')});
+addEventListener('keydown',e=>{if(document.body.dataset.view!=='tools'||curTool!=='crop'||!(e.ctrlKey||e.metaKey)||e.target.closest('input,textarea,select'))return;const k=e.key.toLowerCase();
+  if(k==='z'&&!e.shiftKey){e.preventDefault();undo()}else if((k==='z'&&e.shiftKey)||k==='y'){e.preventDefault();redo()}});
+undoUi();
 addEventListener('resize',()=>{if(curTool==='crop')drawCrop()});
 async function renderCrop(it){if(!it.rc)it.rc=rotated(it);const[ow,oh]=outSize(it),c=cv(ow,oh),x=ctx(c),fmt=$('#cFmt').value;x.imageSmoothingQuality='high';
   if(fmt==='image/jpeg'){x.fillStyle='#fff';x.fillRect(0,0,ow,oh)}x.drawImage(it.rc,it.cr.x,it.cr.y,it.cr.w,it.cr.h,0,0,ow,oh);

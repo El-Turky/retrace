@@ -312,7 +312,7 @@ async function demo(){const b=$('#demo');b.disabled=true;b.textContent='Generati
   const ph=[[SH,'shop-front.jpg',[{x:228/1200,y:133/900,w:124/1200,h:124/900,name:'Sign logo'},{x:570/1200,y:315/900,w:60/1200,h:60/900,name:'Awning logo'}]],
     [CN,'drink-can.jpg',[{x:330/1000,y:420/1100,w:340/1000,h:120/1100,name:'KORA wordmark'},{x:570/1000,y:645/1100,w:110/1000,h:110/1100,name:'ZERO badge'}]],[L,'lake.jpg',[]]];
   for(const[c,n,mk]of ph){const p=await loadAsset(await toFile(c,n,.93));p.marks=mk;S.photos.push(p)}
-  S.design=await loadAsset(await toFile(D,'market-poster.jpg',.86));renderThumbs();renderDesign();b.disabled=false;b.textContent='Load sample set';await analyse()}
+  S.design=await loadAsset(await toFile(D,'market-poster.jpg',.86));renderThumbs();renderDesign();b.disabled=false;b.textContent='Try sample set';await analyse()}
 $('#demo').addEventListener('click',demo);
 $('#go').addEventListener('click',analyse);
 
@@ -327,5 +327,4 @@ addEventListener('keydown',e=>{if(document.body.dataset.view==='tools'||e.target
 /* ================= start ================= */
 async function initCaps(){try{const u=self.claude?.use;if(!u)return;u('downloads').then(d=>{DL=d}).catch(()=>{})}catch(e){}}
 renderHistory();observe();initCaps();
-setTimeout(()=>{if(!S.design&&!S.photos.length)demo()},900);
 export { analyse, demo, S };

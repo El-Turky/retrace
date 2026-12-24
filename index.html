@@ -16,8 +16,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/style.css?v=3">
-<script type="module" src="assets/js/main.js?v=3"></script>
+<link rel="stylesheet" href="assets/css/style.css?v=4">
+<script type="module" src="assets/js/main.js?v=4"></script>
 </head>
 <body>
 <canvas id="bg" aria-hidden="true"></canvas>
@@ -32,6 +32,7 @@
       <a href="#workspace">Workspace</a><a href="#results">Results</a><a href="#history">History</a><a href="#method">How it works</a>
     </nav>
     <button class="btn sm hide" id="install">Install app</button>
+    <button class="btn sm tutb" data-tour id="tutBtn" title="Step-by-step guide"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 8.5l5 3.5-5 3.5z" fill="currentColor"/></svg>Tutorial</button>
     <button class="iconbtn" id="kbBtn" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">?</button>
   </div>
 </header>
@@ -89,7 +90,7 @@
       </div>
       <div class="actions">
         <button class="btn pri" id="go">Analyse <span class="kbd" style="color:#fff;border-color:rgba(255,255,255,.4)">A</span></button>
-        <button class="btn" id="demo">Load sample set</button>
+        <button class="btn" id="demo">Try sample set</button><button class="btn" data-tour>Tutorial</button>
         <span class="small muted" id="hint">The sample set is generated in your browser: a shop sign with its logo painted out, a can with a changed wordmark, and a filtered landscape with no changes.</span>
       </div>
       <div class="prog" id="prog"><div class="pbar"><i id="pbar"></i></div><div class="ptxt"><b id="ptxt" class="caret"></b><span id="ppct">0%</span></div></div>
@@ -99,7 +100,7 @@
   <section id="results">
     <div class="shead reveal"><div><h2>Results</h2><p>Each photo is located in the design, aligned, and freed of colour grading and filters. What still differs is content: logos, text, objects and details.</p></div>
       <div class="actions" style="margin:0" id="exp"></div></div>
-    <div id="resBody"><div class="empty reveal">Add photos and a design, then press Analyse.</div></div>
+    <div id="resBody"><div class="empty reveal">Add photos and a design, then press Analyse.<br><span class="small">New here? <button class="linkb" data-tour>Take the tutorial</button> or <button class="linkb" data-demo>try the sample set</button>.</span></div></div>
   </section>
 
   <section id="history">
@@ -144,6 +145,7 @@
           <h3>Overlay</h3>
           <div class="chipsel" id="cOv"><button data-o="none" class="on">None</button><button data-o="thirds">Thirds</button><button data-o="reels">Reels / Stories safe zone</button><button data-o="tiktok">TikTok safe zone</button><button data-o="grid34">Profile grid 3:4</button><button data-o="circle">Profile picture</button></div>
           <h3>Adjust</h3>
+          <div class="undorow"><button class="btn sm" id="cUndo" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-3"/></svg>Undo</button><button class="btn sm" id="cRedo" title="Redo (Ctrl+Shift+Z)"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 000 10h3"/></svg>Redo</button><button class="btn sm danger" id="cReset" title="Back to the original photo">Reset</button></div>
           <div class="chipsel"><button id="cRot">Rotate 90°</button><button id="cFlip">Flip</button><button id="cFit">Fill frame</button><button id="cCenter">Centre</button></div>
           <p class="small muted" id="cInfo"></p>
           <div class="actions"><button class="btn pri" id="cGo">Download crop</button><button class="btn" id="cAll">Crop all photos</button></div>
