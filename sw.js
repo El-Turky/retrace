@@ -1,7 +1,7 @@
 /* Retrace service worker: caches the app shell so the tool works offline. Bump CACHE when files change. */
-const CACHE = 'retrace-v1';
-const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'assets/css/style.css?v=1', 'assets/js/main.js?v=1',
-  'assets/js/util.js', 'assets/js/engine.js', 'assets/js/meta.js', 'assets/js/forensics.js', 'assets/js/demo.js', 'assets/js/fx.js', 'assets/js/ui.js',
+const CACHE = 'retrace-v3';
+const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'assets/css/style.css?v=3', 'assets/js/main.js?v=3',
+  'assets/js/util.js', 'assets/js/engine.js', 'assets/js/demo.js', 'assets/js/fx.js', 'assets/js/ui.js', 'assets/js/tools.js',
   'assets/img/icon.svg', 'assets/img/icon-192.png', 'assets/img/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

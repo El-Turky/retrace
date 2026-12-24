@@ -12,18 +12,32 @@ function mkLand(){const W=1200,H=800,c=cv(W,H),x=ctx(c),r=mulberry(5);const g=x.
   for(let k=0;k<55;k++){const tx=r()*W,ty=600+r()*60,th=30+r()*60;x.fillStyle='#1d1a24';x.beginPath();x.moveTo(tx,ty-th);x.lineTo(tx-th*.22,ty);x.lineTo(tx+th*.22,ty);x.fill()}
   x.fillStyle='#e8e4dc';x.fillRect(250,560,26,50);x.fillStyle='#1d1a24';x.fillRect(244,552,38,10);
   return grain(c,22,7)}
-function mkCity(){const W=900,H=1200,c=cv(W,H),x=ctx(c),r=mulberry(9);const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#141b33');g.addColorStop(.55,'#6b3a5a');g.addColorStop(1,'#e07a4a');x.fillStyle=g;x.fillRect(0,0,W,H);
-  for(let k=0;k<120;k++){x.fillStyle=`rgba(255,255,255,${r()*.8})`;x.fillRect(r()*W,r()*500,1.5,1.5)}
-  let X=-20;while(X<W){const bw=70+r()*120,bh=300+r()*650;x.fillStyle=`hsl(${230+r()*30},${15+r()*15}%,${8+r()*10}%)`;x.fillRect(X,H-bh,bw,bh);
-    for(let wy=H-bh+20;wy<H-30;wy+=26)for(let wx=X+10;wx<X+bw-14;wx+=18)if(r()>.45){x.fillStyle=`rgba(255,${190+r()*50|0},${110+r()*60|0},${.5+r()*.5})`;x.fillRect(wx,wy,9,13)}X+=bw+4}
-  x.fillStyle='#0c0d12';x.fillRect(0,H-90,W,90);for(let k=0;k<9;k++){const lx=40+k*105;x.fillStyle='#22242c';x.fillRect(lx,H-200,5,120);const lg=x.createRadialGradient(lx+2,H-205,2,lx+2,H-205,40);lg.addColorStop(0,'rgba(255,230,170,1)');lg.addColorStop(1,'rgba(255,200,120,0)');x.fillStyle=lg;x.fillRect(lx-40,H-245,84,84)}
-  return grain(c,26,13)}
-function mkFlower(){const W=1000,H=1000,c=cv(W,H),x=ctx(c),r=mulberry(21);x.fillStyle='#2f4a2a';x.fillRect(0,0,W,H);x.filter='blur(30px)';
-  for(let k=0;k<40;k++){x.fillStyle=`hsla(${70+r()*60},${40+r()*30}%,${20+r()*40}%,.8)`;x.beginPath();x.arc(r()*W,r()*H,40+r()*120,0,7);x.fill()}x.filter='none';
-  for(let k=0;k<1400;k++){x.strokeStyle=`hsla(${80+r()*40},45%,${25+r()*35}%,.5)`;x.lineWidth=1;x.beginPath();const sx=r()*W,sy=r()*H;x.moveTo(sx,sy);x.lineTo(sx+(r()-.5)*30,sy-10-r()*40);x.stroke()}
-  const fl=(cx,cy,R,hue)=>{for(let p=0;p<14;p++){const a=p/14*Math.PI*2;x.save();x.translate(cx,cy);x.rotate(a);const pg=x.createLinearGradient(0,0,R,0);pg.addColorStop(0,`hsl(${hue},80%,45%)`);pg.addColorStop(1,`hsl(${hue+15},90%,75%)`);x.fillStyle=pg;x.beginPath();x.ellipse(R*.55,0,R*.5,R*.16,0,0,7);x.fill();
-      x.strokeStyle='rgba(0,0,0,.18)';for(let v=0;v<5;v++){x.beginPath();x.moveTo(R*.12,0);x.lineTo(R*.95,(v-2)*R*.05);x.stroke()}x.restore()}
-    x.fillStyle='#4a2a10';x.beginPath();x.arc(cx,cy,R*.2,0,7);x.fill();for(let s=0;s<160;s++){const a=r()*7,d=r()*R*.19;x.fillStyle=`hsl(40,90%,${30+r()*40}%)`;x.fillRect(cx+Math.cos(a)*d,cy+Math.sin(a)*d,2.5,2.5)}};
-  fl(420,430,230,330);fl(760,700,150,20);fl(200,800,110,300);
-  return grain(c,20,29)}
-export { grain, mkLand, mkCity, mkFlower };
+function logoNova(x,cx,cy,R,col){x.save();x.fillStyle=col;x.beginPath();x.arc(cx,cy,R,0,7);x.fill();x.fillStyle='#fff8ec';x.beginPath();x.arc(cx,cy,R*.78,0,7);x.fill();x.fillStyle=col;
+  x.beginPath();x.moveTo(cx,cy-R*.55);for(let k=1;k<10;k++){const a=-Math.PI/2+k*Math.PI/5,rr=k%2?R*.24:R*.55;x.lineTo(cx+Math.cos(a)*rr,cy+Math.sin(a)*rr)}x.fill();x.restore()}
+function mkShop(){const W=1200,H=900,c=cv(W,H),x=ctx(c),r=mulberry(41);
+  x.fillStyle='#b9764f';x.fillRect(0,0,W,H);
+  for(let y=0;y<H;y+=24)for(let X=(y/24%2)*30-30;X<W;X+=60){x.fillStyle=`hsl(${16+r()*10},${38+r()*12}%,${38+r()*12}%)`;x.fillRect(X+2,y+2,56,20)}
+  x.fillStyle='#1f3b34';x.fillRect(150,110,900,170);x.fillStyle='#e9c46a';x.fillRect(150,270,900,8);
+  logoNova(x,290,195,62,'#e76f51');x.fillStyle='#f4efe3';x.font='800 92px Syne,Arial,sans-serif';x.fillText('NOVA',380,228);x.font='600 34px Inter,Arial,sans-serif';x.fillStyle='#e9c46a';x.fillText('COFFEE ROASTERS',700,222);
+  for(let k=0;k<12;k++){x.fillStyle=k%2?'#f4efe3':'#2a9d8f';x.beginPath();x.moveTo(150+k*75,300);x.lineTo(225+k*75,300);x.lineTo(232+k*75,390);x.lineTo(143+k*75,390);x.fill()}
+  logoNova(x,600,345,30,'#e76f51');
+  x.fillStyle='#2b2d31';x.fillRect(170,420,560,420);const gl=x.createLinearGradient(170,420,730,840);gl.addColorStop(0,'#6f8fa3');gl.addColorStop(.5,'#2e4452');gl.addColorStop(1,'#1b2730');x.fillStyle=gl;x.fillRect(185,435,530,390);
+  x.fillStyle='rgba(255,255,255,.18)';x.beginPath();x.moveTo(250,435);x.lineTo(330,435);x.lineTo(200,825);x.lineTo(185,825);x.fill();
+  x.fillStyle='#e9e2d0';x.fillRect(250,520,150,200);x.fillStyle='#264653';x.font='700 30px Inter,Arial,sans-serif';x.fillText('OPEN',282,600);x.font='500 20px Inter,Arial';x.fillText('7am – 6pm',270,640);
+  x.fillStyle='#3d2a20';x.fillRect(800,420,220,440);x.fillStyle='#c9a227';x.beginPath();x.arc(990,640,9,0,7);x.fill();
+  x.fillStyle='#2f6b4f';x.beginPath();x.arc(1090,790,70,0,7);x.fill();x.fillStyle='#7b4a2e';x.fillRect(1050,820,80,80);
+  x.fillStyle='#55565b';x.fillRect(0,860,W,40);
+  return grain(c,18,43)}
+function mkCan(){const W=1000,H=1100,c=cv(W,H),x=ctx(c),r=mulberry(77);
+  const bg=x.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#d9d4cb');bg.addColorStop(1,'#b7b0a4');x.fillStyle=bg;x.fillRect(0,0,W,H);
+  x.fillStyle='#8a6a4a';x.fillRect(0,820,W,280);for(let k=0;k<60;k++){x.strokeStyle=`rgba(60,40,20,${r()*.3})`;x.beginPath();x.moveTo(0,830+r()*270);x.lineTo(W,830+r()*270);x.stroke()}
+  x.fillStyle='rgba(0,0,0,.25)';x.beginPath();x.ellipse(500,860,230,40,0,0,7);x.fill();
+  const cg=x.createLinearGradient(290,0,710,0);cg.addColorStop(0,'#8e1b1b');cg.addColorStop(.35,'#e23b3b');cg.addColorStop(.6,'#c92a2a');cg.addColorStop(1,'#6e1212');x.fillStyle=cg;x.fillRect(290,230,420,620);
+  x.fillStyle='#c8c8c8';x.beginPath();x.ellipse(500,230,210,40,0,0,7);x.fill();x.fillStyle='#9a9a9a';x.beginPath();x.ellipse(500,230,170,28,0,0,7);x.fill();x.fillStyle='#bdbdbd';x.beginPath();x.ellipse(500,850,210,38,0,0,Math.PI);x.fill();
+  x.fillStyle='#fff';x.font='900 120px Syne,Arial,sans-serif';x.textAlign='center';x.fillText('KORA',500,520);x.font='600 34px Inter,Arial';x.fillText('SPARKLING · CHERRY',500,580);
+  x.strokeStyle='#fff';x.lineWidth=6;x.beginPath();x.arc(500,360,62,0,7);x.stroke();x.fillStyle='#fff';x.beginPath();x.moveTo(500,315);x.lineTo(540,385);x.lineTo(460,385);x.fill();
+  x.fillStyle='#2563eb';x.beginPath();x.arc(625,700,52,0,7);x.fill();x.fillStyle='#fff';x.font='800 30px Inter,Arial';x.fillText('ZERO',625,711);x.textAlign='start';
+  x.fillStyle='rgba(255,255,255,.22)';x.fillRect(360,240,26,600);
+  x.fillStyle='#2f5d3a';x.beginPath();x.ellipse(170,700,60,150,-.3,0,7);x.fill();x.fillStyle='#3e7a4b';x.beginPath();x.ellipse(820,720,50,130,.35,0,7);x.fill();
+  return grain(c,16,79)}
+export { grain, mkLand, mkShop, mkCan, logoNova };

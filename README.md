@@ -1,17 +1,26 @@
 # Retrace
 
-Photo vs design forensics. Drop in the original photos and a finished design; Retrace finds each photo inside the design and checks whether it was used as shot, retouched, or rebuilt by AI.
+Two private tools in one site, both running entirely in the browser. Images are never uploaded.
 
-Everything runs in the browser. Images are never uploaded.
+## Change check
 
-## What it checks
+Drop in the original photos and a finished design. Retrace finds each photo inside the design and shows what was changed in it: logos removed, swapped or recoloured, objects added or painted out. Colour grading and filters are ignored.
 
-- **Locate**: each photo is searched across the design at many scales (and mirrored), then aligned to sub-pixel accuracy.
-- **Compare**: colour-graded differences, structural similarity (SSIM), edge alignment, perceptual hash, grain/texture residuals and frequency spectrum.
-- **Verdict per photo**: original, locally altered (generative fill / retouch), regenerated (AI re-render or upscale), heavily edited, or not found.
-- **Design forensics**: error level analysis, noise consistency, frequency spectrum, EXIF/XMP/PNG metadata, IPTC AI labels, C2PA credentials and signatures of common AI tools.
-- **Viewer**: side by side, swipe, onion skin, blink, heatmap, difference, structure, texture match, edges, grain, plus a loupe.
-- Placement editor, HTML/JSON reports, heatmap downloads, history, keyboard shortcuts (`?`), offline support and install as an app.
+- **Locate**: each photo is searched across the design at many scales (and mirrored), including photos the layout crops with a frame or lets bleed off the edge, then aligned to sub-pixel accuracy.
+- **Filter-proof compare**: a colour model learns the design's grade (curves, mixing, black and white, fades) and a local correction removes vignettes and uneven light, so only real content changes remain.
+- **Change types**: removed, added, changed, recoloured, each with before/after crops.
+- **Logo marks**: mark the logos that matter on each photo and get a status for each (intact, removed, changed, recoloured, hidden by the layout).
+- **Viewer**: changes, side by side, swipe, onion skin, blink, shape map, colour map, difference, edges, plus a loupe.
+- Placement editor, HTML/JSON reports, history, keyboard shortcuts (`?`), offline support and install as an app.
+
+## Social tools
+
+- **Crop & resize**: 9:16, 4:5, 3:4, 1:1, 16:9, 4:3, 2:3, 3:2, 1.91:1, free and custom ratios; platform sizes for Instagram, TikTok, Facebook, X, LinkedIn, YouTube, Pinterest, Snapchat, WhatsApp and Threads; safe-zone, thirds, profile-grid and profile-picture overlays; rotate, flip, batch crop.
+- **Compress & convert**: JPEG, WebP or PNG, resize the longest side, target a quality or a maximum file size. Re-saving also strips location and camera data.
+- **Caption counter**: characters, words, hashtags, mentions, emojis and limits for each platform; Instagram preview, line-break fix, duplicate hashtag removal, fancy text.
+- **Carousel & grid**: split a wide image into seamless carousel slides or a 3-column profile grid, numbered in posting order.
+- **Watermark**: text or logo, position, size, opacity, tiled; batch.
+- **Colour palette** and **contrast check** (WCAG AA/AAA).
 
 ## Structure
 
@@ -19,13 +28,12 @@ Everything runs in the browser. Images are never uploaded.
 index.html              page markup
 assets/css/style.css    styles
 assets/js/main.js       entry point, service worker, install button
-assets/js/util.js       canvas, maths, colour and FFT helpers
+assets/js/util.js       canvas and maths helpers
 assets/js/engine.js     locating, aligning, comparing and scoring
-assets/js/meta.js       metadata and AI-signature scanning
-assets/js/forensics.js  error level, noise and spectrum of the design
 assets/js/demo.js       generated sample photos
 assets/js/fx.js         motion text, background, scroll reveals
-assets/js/ui.js         workspace, results, viewers, exports, history
+assets/js/ui.js         change check: workspace, results, viewers, exports, history
+assets/js/tools.js      social tools
 sw.js                   offline cache (bump CACHE when files change)
 ```
 

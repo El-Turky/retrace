@@ -1,8 +1,9 @@
 /* Retrace · entry point */
 import './fx.js';
 import './ui.js';
+import './tools.js';
 
-export const VERSION = '1.0.0';
+export const VERSION = '1.1.0';
 const ver = document.getElementById('ver');
 if (ver) ver.textContent = 'v' + VERSION;
 

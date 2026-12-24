@@ -3,21 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Retrace · photo vs design forensics</title>
-<meta name="description" content="Check whether a design used your original photos as shot, retouched them, or rebuilt them with AI. Runs entirely in your browser.">
+<title>Retrace · did the design change your photo?</title>
+<meta name="description" content="Compare original photos with a finished design and see every logo, sign or detail that was removed, changed or added. Colour grading and filters are ignored. Runs entirely in your browser.">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#0f1012">
 <meta property="og:title" content="Retrace">
-<meta property="og:description" content="Photo vs design forensics: original, retouched or AI-regenerated?">
+<meta property="og:description" content="See what a design changed in your photos: logos, signs and details. Filters ignored.">
 <link rel="icon" href="assets/img/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/img/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/style.css?v=1">
-<script type="module" src="assets/js/main.js?v=1"></script>
+<link rel="stylesheet" href="assets/css/style.css?v=3">
+<script type="module" src="assets/js/main.js?v=3"></script>
 </head>
 <body>
 <canvas id="bg" aria-hidden="true"></canvas>
@@ -27,8 +27,9 @@
       <svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="none" stroke="currentColor" stroke-opacity=".25" stroke-width="2"/><g class="ap" fill="none" stroke="#ff5b3a" stroke-width="2.4" stroke-linecap="round"><path d="M20 4 L27 17"/><path d="M34 13 L25 24"/><path d="M33 29 L18 28"/><path d="M20 36 L13 23"/><path d="M6 27 L15 16"/><path d="M7 11 L22 12"/></g><circle cx="20" cy="20" r="4" fill="#ff5b3a"/></svg>
       Retrace
     </a>
+    <div class="views" role="tablist" aria-label="Tool"><a href="#workspace" data-v="check" role="tab">Change check</a><a href="#tools" data-v="tools" role="tab">Social tools</a></div>
     <nav class="scroll" aria-label="Sections">
-      <a href="#workspace">Workspace</a><a href="#results">Results</a><a href="#forensics">Forensics</a><a href="#history">History</a><a href="#method">Method</a>
+      <a href="#workspace">Workspace</a><a href="#results">Results</a><a href="#history">History</a><a href="#method">How it works</a>
     </nav>
     <button class="btn sm hide" id="install">Install app</button>
     <button class="iconbtn" id="kbBtn" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">?</button>
@@ -38,13 +39,13 @@
 <main class="wrap">
   <div class="hero">
     <div>
-      <h1 id="h1" aria-label="Did the design use your real photos?">Did the design use your <span class="rot" id="rot">real photos</span>?</h1>
+      <h1 id="h1" aria-label="Did the design change your logos?">Did the design change your <span class="rot" id="rot">logos</span>?</h1>
     </div>
     <div>
-      <p class="lede">Drop in the original photos and the finished design. Retrace finds each photo inside the design and checks, pixel by pixel, whether it was used as shot, retouched, or rebuilt by AI.</p>
+      <p class="lede">Drop in the original photos and the finished design. Retrace finds each photo inside the design, cancels out colour grading and filters, and shows you every logo, sign or detail that was removed, changed or added.</p>
       <div class="stats" style="margin-top:18px">
         <div><b id="stA">0</b><span>photos loaded</span></div>
-        <div><b id="stB">12</b><span>forensic checks</span></div>
+        <div><b id="stM">0</b><span>logos marked</span></div>
         <div><b>100%</b><span>runs in your browser</span></div>
       </div>
     </div>
@@ -56,7 +57,7 @@
     <div class="ws">
       <div class="card zone" id="zP">
         <div class="zhead">
-          <div><h3>Raw photos</h3><p>The originals straight from the camera or photographer. Add as many as you like.</p></div>
+          <div><h3>Raw photos</h3><p>The originals from the camera or photographer. Tap the target on a photo to mark logos you want checked.</p></div>
           <button class="btn sm" id="clrP">Clear</button>
         </div>
         <label class="drop" id="dP">
@@ -68,7 +69,7 @@
       </div>
       <div class="card zone" id="zD">
         <div class="zhead">
-          <div><h3>Design</h3><p>The poster, post, ad or layout that is supposed to use those photos.</p></div>
+          <div><h3>Design</h3><p>The poster, post, ad or layout that uses those photos.</p></div>
         </div>
         <label class="drop" id="dD">
           <input type="file" id="fD" accept="image/*" aria-label="Add design">
@@ -83,32 +84,22 @@
       <div class="ctl">
         <div class="fld"><label for="sens">Sensitivity <b id="sensV">55</b></label><input type="range" id="sens" min="0" max="100" value="55"></div>
         <div class="fld"><label for="prec">Precision</label><select id="prec"><option value="fast">Fast</option><option value="balanced" selected>Balanced</option><option value="precise">Precise</option></select></div>
-        <div class="fld"><label class="tog"><input type="checkbox" id="colr" checked> Ignore colour grading</label></div>
+        <div class="fld"><label class="tog"><input type="checkbox" id="recol" checked> Flag local recolouring</label></div>
         <div class="fld"><label class="tog"><input type="checkbox" id="mirr" checked> Also search mirrored</label></div>
       </div>
       <div class="actions">
         <button class="btn pri" id="go">Analyse <span class="kbd" style="color:#fff;border-color:rgba(255,255,255,.4)">A</span></button>
         <button class="btn" id="demo">Load sample set</button>
-        <span class="small muted" id="hint">Sample images are generated in your browser to show how a check looks.</span>
+        <span class="small muted" id="hint">The sample set is generated in your browser: a shop sign with its logo painted out, a can with a changed wordmark, and a filtered landscape with no changes.</span>
       </div>
       <div class="prog" id="prog"><div class="pbar"><i id="pbar"></i></div><div class="ptxt"><b id="ptxt" class="caret"></b><span id="ppct">0%</span></div></div>
     </div>
   </section>
 
   <section id="results">
-    <div class="shead reveal"><div><h2>Results</h2><p>Each photo is located in the design, aligned, colour-matched, and compared on structure, texture and grain. A higher score means more of the original was replaced.</p></div>
+    <div class="shead reveal"><div><h2>Results</h2><p>Each photo is located in the design, aligned, and freed of colour grading and filters. What still differs is content: logos, text, objects and details.</p></div>
       <div class="actions" style="margin:0" id="exp"></div></div>
     <div id="resBody"><div class="empty reveal">Add photos and a design, then press Analyse.</div></div>
-  </section>
-
-  <section id="forensics">
-    <div class="shead reveal"><div><h2>Design forensics</h2><p>Checks on the design file itself, independent of your photos: hidden metadata and AI labels, compression traces, noise consistency and the frequency spectrum.</p></div></div>
-    <div id="forBody"><div class="empty reveal">Forensics appear after the first analysis.</div></div>
-  </section>
-
-  <section id="claudeSec" class="hide">
-    <div class="shead reveal"><div><h2>Second opinion from Claude</h2><p>Sends the design, your photos and the measurements to Claude for a written read of the evidence. Nothing is sent until you press the button.</p></div></div>
-    <div class="card reveal"><button class="btn pri" id="askC">Ask Claude</button><div class="claudeout" id="cOut"></div></div>
   </section>
 
   <section id="history">
@@ -117,9 +108,144 @@
   </section>
 
   <section id="method">
-    <div class="shead reveal"><div><h2>How the checks work</h2><p>Re-using a real photo preserves its fingerprint: camera grain, micro-texture and edge positions survive resizing, cropping and colour grading. AI re-generation keeps the composition but invents a new fingerprint.</p></div></div>
+    <div class="shead reveal"><div><h2>How the checks work</h2><p>Filters change colours and tones across the whole photo. Editing a logo or object changes shapes in one place. Retrace removes the first so only the second is left.</p></div></div>
     <div class="steps reveal" id="steps"></div>
-    <div class="warnbox reveal">Retrace measures how much of each original photo survives in the design. It is strong evidence, not proof: heavy compression, sharpening, noise reduction and text or graphics laid over a photo also register as changes, and a design can contain AI elements that came from none of your photos. Check the highlighted regions yourself before drawing conclusions.</div>
+    <div class="warnbox reveal">Text or graphics the designer placed on top of a photo show up as Added, which is expected. Very small logos (a few pixels wide in the design) and photos used much smaller than they were shot are hard to judge: mark those logos and check the before/after crops yourself. A design shrunk far below the photo's size can hide small edits.</div>
+  </section>
+
+  <section id="tools" class="toolsv">
+    <div class="thead">
+      <h1 class="th1">Social tools</h1>
+      <p class="lede">Everything to finish a post before it goes out: crop to any ratio, resize for each platform, compress, check your caption, split carousels, watermark, pick colours. All of it runs in your browser.</p>
+    </div>
+    <div class="tpick" role="tablist" aria-label="Social tools">
+      <a href="#tools-crop" data-t="crop">Crop &amp; resize</a><a href="#tools-compress" data-t="compress">Compress &amp; convert</a><a href="#tools-caption" data-t="caption">Caption counter</a><a href="#tools-split" data-t="split">Carousel &amp; grid</a><a href="#tools-mark" data-t="mark">Watermark</a><a href="#tools-palette" data-t="palette">Colour palette</a><a href="#tools-contrast" data-t="contrast">Contrast check</a>
+    </div>
+
+    <!-- crop -->
+    <div class="tpanel" id="t-crop">
+      <div class="tgrid">
+        <div class="card">
+          <div class="tstage" id="cStage">
+            <label class="drop tdrop" id="cDrop"><input type="file" id="cFile" accept="image/*" multiple aria-label="Add photos to crop"><div><div class="t">Drop photos to crop</div><div class="s">or click to browse · paste works too · several at once</div></div></label>
+            <canvas id="cCv" class="hide" tabindex="0" aria-label="Crop area: drag to move, drag corners to resize"></canvas>
+          </div>
+          <div class="tstrip" id="cStrip"></div>
+        </div>
+        <div class="card tside">
+          <h3>Ratio</h3>
+          <div class="chipsel" id="cRatios"></div>
+          <div class="crow hide" id="cCustom"><input type="number" id="cRW" min="1" value="5" aria-label="Custom ratio width"><span>:</span><input type="number" id="cRH" min="1" value="7" aria-label="Custom ratio height"></div>
+          <h3>Platform size</h3>
+          <select id="cPlat" aria-label="Platform preset"></select>
+          <h3>Output</h3>
+          <div class="crow"><select id="cSize" aria-label="Output size"><option value="orig">Original pixels</option><option value="plat">Platform size</option><option value="w1080">1080 px wide</option><option value="w2048">2048 px wide</option><option value="custom">Custom width…</option></select><input type="number" id="cW" class="hide" value="1600" min="16" max="8000" aria-label="Custom width"></div>
+          <div class="crow"><select id="cFmt" aria-label="Format"><option value="image/jpeg">JPEG</option><option value="image/png">PNG</option><option value="image/webp">WebP</option></select><label class="small muted" for="cQ">Quality</label><input type="range" id="cQ" min="50" max="100" value="92"></div>
+          <h3>Overlay</h3>
+          <div class="chipsel" id="cOv"><button data-o="none" class="on">None</button><button data-o="thirds">Thirds</button><button data-o="reels">Reels / Stories safe zone</button><button data-o="tiktok">TikTok safe zone</button><button data-o="grid34">Profile grid 3:4</button><button data-o="circle">Profile picture</button></div>
+          <h3>Adjust</h3>
+          <div class="chipsel"><button id="cRot">Rotate 90°</button><button id="cFlip">Flip</button><button id="cFit">Fill frame</button><button id="cCenter">Centre</button></div>
+          <p class="small muted" id="cInfo"></p>
+          <div class="actions"><button class="btn pri" id="cGo">Download crop</button><button class="btn" id="cAll">Crop all photos</button></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- compress -->
+    <div class="tpanel" id="t-compress">
+      <div class="card">
+        <label class="drop tdrop sm"><input type="file" id="zFile" accept="image/*" multiple aria-label="Add images to compress"><div><div class="t">Drop images to compress or convert</div><div class="s">Re-saving also removes location and camera data</div></div></label>
+        <div class="ctl">
+          <div class="fld"><label for="zFmt">Format</label><select id="zFmt"><option value="image/jpeg">JPEG</option><option value="image/webp">WebP</option><option value="image/png">PNG</option><option value="keep">Keep original</option></select></div>
+          <div class="fld"><label for="zMax">Longest side</label><select id="zMax"><option value="0">Keep size</option><option value="4096">4096 px</option><option value="2560">2560 px</option><option value="2048">2048 px</option><option value="1920">1920 px</option><option value="1440">1440 px</option><option value="1080">1080 px</option></select></div>
+          <div class="fld"><label for="zMode">Target</label><select id="zMode"><option value="q">Quality</option><option value="kb">File size under…</option></select></div>
+          <div class="fld" id="zQf"><label for="zQ">Quality <b id="zQv">82</b></label><input type="range" id="zQ" min="30" max="100" value="82"></div>
+          <div class="fld hide" id="zKf"><label for="zKb">Max size (KB)</label><input type="number" id="zKb" value="500" min="20" class="inp"></div>
+        </div>
+        <div class="actions"><button class="btn pri" id="zGo">Compress</button><button class="btn" id="zAll">Download all</button><span class="small muted" id="zSum"></span></div>
+        <div id="zList" class="zlist"></div>
+      </div>
+    </div>
+
+    <!-- caption -->
+    <div class="tpanel" id="t-caption">
+      <div class="tgrid">
+        <div class="card">
+          <textarea id="kTxt" dir="auto" rows="12" placeholder="Paste or write your caption here. Hashtags, @mentions and emojis are counted."></textarea>
+          <div class="kstats" id="kStats"></div>
+          <div class="chipsel"><button id="kFix">Keep empty lines (Instagram)</button><button id="kDup">Remove duplicate hashtags</button><button id="kEnd">Move hashtags to the end</button><button id="kTags">Copy hashtags only</button><button id="kCopy">Copy caption</button><button id="kClr">Clear</button></div>
+          <h3 style="margin-top:18px">Fancy text</h3>
+          <div class="crow"><input id="fIn" class="inp" dir="auto" placeholder="Type Latin text to style" aria-label="Text to style"></div>
+          <div id="fOut" class="fout"></div>
+        </div>
+        <div class="card tside">
+          <h3>Platform limits</h3>
+          <div id="kLim"></div>
+          <h3>Instagram preview</h3>
+          <div class="igp"><b>yourbrand</b> <span id="kPrev"></span></div>
+          <p class="small muted">Instagram shows about 125 characters before "more". Put the hook there.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- split -->
+    <div class="tpanel" id="t-split">
+      <div class="tgrid">
+        <div class="card"><label class="drop tdrop" id="sDrop"><input type="file" id="sFile" accept="image/*" aria-label="Add image to split"><div><div class="t">Drop a wide or large image</div><div class="s">Split it into a seamless carousel or a profile grid</div></div></label><canvas id="sCv" class="hide"></canvas></div>
+        <div class="card tside">
+          <h3>Mode</h3>
+          <div class="chipsel" id="sMode"><button data-m="carousel" class="on">Carousel</button><button data-m="grid">Profile grid</button></div>
+          <div class="ctl" style="margin-top:6px">
+            <div class="fld"><label for="sN">Slides / columns</label><select id="sN"><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option><option>8</option><option>10</option></select></div>
+            <div class="fld hide" id="sRowsF"><label for="sRows">Rows (grid)</label><select id="sRows"><option>1</option><option>2</option><option selected>3</option><option>4</option></select></div>
+            <div class="fld"><label for="sRatio">Tile shape</label><select id="sRatio"><option value="0.8">4:5 (1080×1350)</option><option value="1">1:1 (1080×1080)</option><option value="0.75">3:4 (1080×1440)</option></select></div>
+          </div>
+          <p class="small muted" id="sInfo">Drag on the image to move the framing.</p>
+          <div class="actions"><button class="btn pri" id="sGo">Download tiles</button></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- watermark -->
+    <div class="tpanel" id="t-mark">
+      <div class="tgrid">
+        <div class="card"><label class="drop tdrop" id="wDrop"><input type="file" id="wFile" accept="image/*" multiple aria-label="Add images to watermark"><div><div class="t">Drop photos to watermark</div><div class="s">Same settings are applied to every photo</div></div></label><canvas id="wCv" class="hide"></canvas><div class="tstrip" id="wStrip"></div></div>
+        <div class="card tside">
+          <h3>Watermark</h3>
+          <input id="wTxt" class="inp" dir="auto" value="© yourbrand" aria-label="Watermark text">
+          <label class="drop tdrop xs"><input type="file" id="wLogo" accept="image/*" aria-label="Use a logo image"><div class="s">Or drop a logo (PNG with transparency)</div></label>
+          <div class="ctl">
+            <div class="fld"><label for="wPos">Position</label><select id="wPos"><option value="br">Bottom right</option><option value="bl">Bottom left</option><option value="tr">Top right</option><option value="tl">Top left</option><option value="c">Centre</option><option value="bc">Bottom centre</option><option value="tile">Tiled</option></select></div>
+            <div class="fld"><label for="wSz">Size <b id="wSzV">4</b>%</label><input type="range" id="wSz" min="2" max="30" value="4"></div>
+            <div class="fld"><label for="wOp">Opacity <b id="wOpV">70</b>%</label><input type="range" id="wOp" min="10" max="100" value="70"></div>
+            <div class="fld"><label for="wCol">Colour</label><input type="color" id="wCol" value="#ffffff" class="inp"></div>
+          </div>
+          <label class="tog"><input type="checkbox" id="wSh" checked> Soft shadow</label>
+          <div class="actions"><button class="btn pri" id="wGo">Download all</button></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- palette -->
+    <div class="tpanel" id="t-palette">
+      <div class="tgrid">
+        <div class="card"><label class="drop tdrop" id="pDrop"><input type="file" id="pFile" accept="image/*" aria-label="Add image for palette"><div><div class="t">Drop a photo or design</div><div class="s">Get its main colours as HEX codes</div></div></label><img id="pImg" class="hide pimg" alt="Palette source"></div>
+        <div class="card tside"><h3>Colours</h3><div class="ctl"><div class="fld"><label for="pN">Number of colours</label><select id="pN"><option>4</option><option selected>6</option><option>8</option><option>10</option></select></div></div><div id="pOut" class="pout"></div><p class="small muted">Click a colour to copy its code. Use the arrow to send it to the contrast checker.</p></div>
+      </div>
+    </div>
+
+    <!-- contrast -->
+    <div class="tpanel" id="t-contrast">
+      <div class="tgrid">
+        <div class="card"><div id="xPrev" class="xprev"><div class="xbig">Weekend sale</div><div>Readable text keeps people on your post. Check small text and text on photos.</div></div></div>
+        <div class="card tside">
+          <div class="ctl"><div class="fld"><label for="xFg">Text colour</label><input type="color" id="xFg" value="#ffffff" class="inp"></div><div class="fld"><label for="xBg">Background</label><input type="color" id="xBg" value="#ff5b3a" class="inp"></div></div>
+          <button class="btn sm" id="xSw">Swap colours</button>
+          <div class="xratio"><b id="xR">0</b><span>contrast ratio</span></div>
+          <div id="xRes"></div>
+        </div>
+      </div>
+    </div>
   </section>
 </main>
 <footer>Retrace <span id="ver"></span> · everything is processed locally in your browser; your images are never uploaded anywhere.</footer>
@@ -137,12 +263,22 @@
   </div>
 </dialog>
 
+<dialog id="mkDlg" aria-label="Mark logos">
+  <div class="dh"><h3 id="mkT">Mark logos</h3><button class="iconbtn" id="mkX" aria-label="Close">×</button></div>
+  <div class="db">
+    <p class="small muted">Drag a box around each logo, sign or detail you want checked. Drag a box to move it; select it and press Delete to remove it. Each one gets its own verdict: intact, removed, changed, recoloured, or not visible.</p>
+    <canvas class="alcv" id="mkCv" tabindex="0" aria-label="Photo for marking logos" style="cursor:crosshair"></canvas>
+    <div id="mkList" class="mlist"></div>
+    <div class="actions"><button class="btn pri" id="mkGo">Save marks</button><button class="btn" id="mkClr">Clear all</button></div>
+  </div>
+</dialog>
+
 <dialog id="kbDlg" aria-label="Keyboard shortcuts" style="max-width:480px">
   <div class="dh"><h3>Keyboard shortcuts</h3><button class="iconbtn" id="kbX" aria-label="Close">×</button></div>
   <div class="db kgrid">
     <span class="kbd">A</span><span>Analyse</span>
     <span class="kbd">S</span><span>Load sample set</span>
-    <span class="kbd">1 – 9, 0</span><span>Switch view mode on the last photo you touched</span>
+    <span class="kbd">1 – 9</span><span>Switch view mode on the last photo you touched</span>
     <span class="kbd">L</span><span>Toggle loupe</span>
     <span class="kbd">B</span><span>Toggle blink</span>
     <span class="kbd">Ctrl / ⌘ V</span><span>Paste an image into the zone you last hovered</span>

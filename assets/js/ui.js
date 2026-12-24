@@ -1,28 +1,31 @@
-/* Retrace · ui — workspace, results, viewers, exports and history */
-import { $, $$, clamp, RM, frame, esc, pct, fmtB, store, mulberry, toast, cv, ctx, draw, pix, gray, blur, corr, sub, mul, sobel, HOT, COOL, ramp, mapImg, fft1, power2, radial, grayCanvas } from './util.js';
-import { S, ST, loadAsset, srcOf, pickPts, makeEval, locate, polish, histMatch, phash, compare, VL, score, explain } from './engine.js';
-import { readMeta } from './meta.js';
-import { forensics } from './forensics.js';
-import { grain, mkLand, mkCity, mkFlower } from './demo.js';
+/* Retrace · ui — workspace, results, viewers, logo marks, exports and history */
+import { $, $$, clamp, RM, frame, esc, pct, fmtB, store, toast, cv, ctx, draw, pix, gray, blur, corr, ramp, HOT } from './util.js';
+import { S, ST, loadAsset, srcOf, locate, compare, VL, TYPES, MARKS, score, explain } from './engine.js';
+import { grain, mkLand, mkShop, mkCan, logoNova } from './demo.js';
 import { countTo, scramble, typeText, observe } from './fx.js';
 
-$('#sens').value=ST.sens;$('#sensV').textContent=ST.sens;$('#prec').value=ST.prec;$('#colr').checked=ST.colr;$('#mirr').checked=ST.mirr;
-function saveSet(){ST.sens=+$('#sens').value;ST.prec=$('#prec').value;ST.colr=$('#colr').checked;ST.mirr=$('#mirr').checked;store.set('retrace.settings',ST)}
+/* ================= settings ================= */
+$('#sens').value=ST.sens;$('#sensV').textContent=ST.sens;$('#prec').value=ST.prec;$('#recol').checked=ST.recol;$('#mirr').checked=ST.mirr;
+function saveSet(){ST.sens=+$('#sens').value;ST.prec=$('#prec').value;ST.recol=$('#recol').checked;ST.mirr=$('#mirr').checked;store.set('retrace.settings',ST)}
 $('#sens').addEventListener('input',()=>{$('#sensV').textContent=$('#sens').value;saveSet()});
 $('#sens').addEventListener('change',()=>{if(S.res&&!S.busy)rescoreAll()});
-['#prec','#colr','#mirr'].forEach(s=>$(s).addEventListener('change',saveSet));
+$('#recol').addEventListener('change',()=>{saveSet();if(S.res&&!S.busy)rescoreAll()});
+['#prec','#mirr'].forEach(s=>$(s).addEventListener('change',saveSet));
 
+/* ================= loading ================= */
 async function addPhotos(files){
   let n=0;for(const f of files){if(!/^image\//.test(f.type)&&!/\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(f.name))continue;
-    try{S.photos.push(await loadAsset(f));n++}catch(e){toast(`Couldn't read ${f.name}. Try JPEG or PNG.`)}}
-  if(n)toast(`${n} photo${n>1?'s':''} added`);renderThumbs()}
-async function setDesign(f){try{S.design=await loadAsset(f);renderDesign()}catch(e){toast(`Couldn't read ${f.name}. Try JPEG or PNG.`)}}
+    try{const p=await loadAsset(f);p.marks=[];S.photos.push(p);n++}catch(e){toast(`Couldn't read ${f.name}. Try JPEG or PNG.`)}}
+  if(n)toast(`${n} photo${n>1?'s':''} added · use the target button to mark logos`);renderThumbs()}
+async function setDesign(f){try{S.design=await loadAsset(f);S.photos.forEach(p=>{p.manual=false;p.rect=null});renderDesign()}catch(e){toast(`Couldn't read ${f.name}. Try JPEG or PNG.`)}}
 function renderThumbs(){
   $('#thumbs').innerHTML=S.photos.map((p,i)=>{const it=S.res?.items.find(t=>t.id===p.id);
-    return`<div class="th" data-id="${p.id}"><img src="${p.url}" alt=""><span class="idx">${i+1}</span>${it?`<span class="st">${esc(VL[it.sc.v].short)}</span>`:''}<span class="n">${esc(p.name)}</span><button class="x" aria-label="Remove ${esc(p.name)}">×</button></div>`}).join('');
-  countTo($('#stA'),S.photos.length);
+    return`<div class="th" data-id="${p.id}"><img src="${p.url}" alt=""><span class="idx">${i+1}</span>${it?`<span class="st ${VL[it.sc.v].cls}">${esc(VL[it.sc.v].short)}</span>`:''}<span class="n">${esc(p.name)}</span><button class="x" aria-label="Remove ${esc(p.name)}">×</button><button class="mk" aria-label="Mark logos in ${esc(p.name)}" title="Mark logos to check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg>${p.marks?.length?`<b>${p.marks.length}</b>`:''}</button></div>`}).join('');
+  countTo($('#stA'),S.photos.length);countTo($('#stM'),S.photos.reduce((s,p)=>s+(p.marks?.length||0),0));
 }
-$('#thumbs').addEventListener('click',e=>{const b=e.target.closest('.x');if(!b)return;const id=b.closest('.th').dataset.id;S.photos=S.photos.filter(p=>p.id!==id);renderThumbs()});
+$('#thumbs').addEventListener('click',e=>{const th=e.target.closest('.th');if(!th)return;const id=th.dataset.id,P=S.photos.find(p=>p.id===id);
+  if(e.target.closest('.x')){S.photos=S.photos.filter(p=>p.id!==id);if(S.res)S.res.items=S.res.items.filter(i=>i.id!==id);renderThumbs()}
+  else if(e.target.closest('.mk'))openMarks(P)});
 function renderDesign(){const d=S.design,pv=$('#dprev');if(!d){pv.classList.remove('on');$('#dD').classList.remove('hide');return}
   $('#dimg').src=d.url;$('#dmeta').textContent=`${d.name} · ${d.w}×${d.h} · ${fmtB(d.size)}`;pv.classList.add('on');$('#dD').classList.add('hide')}
 $('#fP').addEventListener('change',e=>{addPhotos([...e.target.files]);e.target.value=''});
@@ -40,218 +43,222 @@ addEventListener('paste',e=>{const fs=[...(e.clipboardData?.items||[])].filter(i
 /* ================= analysis flow ================= */
 const P_=$('#prog'),setP=(v,t)=>{$('#pbar').style.width=pct(v)+'%';$('#ppct').textContent=pct(v)+'%';if(t!=null)typeText($('#ptxt'),t)};
 async function analyse(){
-  if(S.busy)return;if(!S.design)return toast('Add a design first');if(!S.photos.length)return toast('Add at least one raw photo');
+  if(S.busy)return;if(!S.design)return toast('Add a design first');if(!S.photos.length)return toast('Add at least one original photo');
   S.busy=true;$('#go').disabled=true;P_.classList.add('on');$('#dprev').classList.add('scanning');saveSet();
-  const t0=performance.now(),D=S.design,items=[],np=S.photos.length,tot=np+2;
+  const t0=performance.now(),D=S.design,items=[],np=S.photos.length;
   try{
-    setP(.02,'Reading metadata and hidden labels');await frame();
-    const dMeta=await readMeta(D);
-    for(let i=0;i<np;i++){const P=S.photos[i],base=(i+1)/tot;
-      setP(base-.9/tot,`Searching the design for photo ${i+1} of ${np}`);
-      P.meta=P.meta||await readMeta(P);
-      if(!P.manual||!P.rect){P.flip=false;P.flipC=null;let r=await locate(P,D,v=>setP(base-.9/tot+v*.8/tot));
-        if(ST.mirr&&r.conf<.75){P.flip=true;const r2=await locate(P,D);if(r2.conf>r.conf+.03)r=r2;else P.flip=false}
+    for(let i=0;i<np;i++){const P=S.photos[i],b0=i/np,span=1/np;
+      setP(b0+span*.05,`Finding photo ${i+1} of ${np} in the design`);
+      if(!P.manual||!P.rect){P.flip=false;P.flipC=null;let r=await locate(P,D,v=>setP(b0+span*(.05+v*.6)));
+        if(ST.mirr&&r.conf<.75){P.flip=true;P.flipC=null;const r2=await locate(P,D);if(r2.conf>r.conf+.03)r=r2;else{P.flip=false;P.flipC=null}}
         P.rect=r}
-      setP(base-.1/tot,`Comparing grain, structure and edges of photo ${i+1}`);await frame();
+      setP(b0+span*.75,`Cancelling colour grading and filters, then comparing content of photo ${i+1}`);await frame();
       items.push(await runItem(P))}
-    setP((np+1)/tot,'Running error level, noise and spectrum checks');await frame();
-    const F=await forensics(D);
-    S.res={at:Date.now(),items,dMeta,F,ms:performance.now()-t0};
+    S.res={at:Date.now(),items,ms:performance.now()-t0};
     setP(1,`Done in ${((performance.now()-t0)/1000).toFixed(1)} s`);
     renderAll();saveHistory();
     setTimeout(()=>$('#results').scrollIntoView({behavior:RM?'auto':'smooth'}),250);
   }catch(e){console.error(e);toast('Analysis failed: '+e.message)}
   finally{S.busy=false;$('#go').disabled=false;$('#dprev').classList.remove('scanning');setTimeout(()=>P_.classList.remove('on'),2500)}}
 async function runItem(P){const c=await compare(P,S.design,P.rect);c.rect.conf=P.rect.conf;
-  return{id:P.id,name:P.name,P,rect:c.rect,c,sc:score(c,P.rect.conf),v:null,get ai(){return this.sc.ai}}}
-function finalize(it){it.v=it.sc.v;return it}
-function rescoreAll(){for(const it of S.res.items){it.sc=score(it.c,it.rect.conf);finalize(it)}renderAll(true)}
+  return{id:P.id,name:P.name,P,rect:c.rect,c,sc:score(c,P.rect.conf,P.marks,P.flip)}}
+function rescoreItem(it){it.sc=score(it.c,it.rect.conf,it.P.marks,it.P.flip);it._im=null}
+function rescoreAll(){S.res.items.forEach(rescoreItem);renderAll()}
 function overall(){const R=S.res,found=R.items.filter(i=>i.sc.v!=='missing');
-  let sc=found.length?Math.max(...found.map(i=>i.sc.ai)):null;
-  const metaAI=R.dMeta.ai,photoAI=R.items.some(i=>i.P.meta?.ai);
-  if(metaAI)sc=Math.max(sc??0,92);
-  let cover=0;{const D=S.design,g=60,gh=Math.round(g*D.h/D.w),m=new Uint8Array(g*gh);for(const i of found){const r=i.rect;for(let y=Math.max(0,r.y/D.h*gh|0);y<Math.min(gh,(r.y+r.h)/D.h*gh);y++)for(let x=Math.max(0,r.x/D.w*g|0);x<Math.min(g,(r.x+r.w)/D.w*g);x++)m[y*g+x]=1}cover=m.reduce((s,v)=>s+v,0)/(g*gh)}
+  const n=found.reduce((s,i)=>s+i.sc.regs.length,0),counts={removed:0,changed:0,added:0,recoloured:0};found.forEach(i=>Object.keys(counts).forEach(k=>counts[k]+=i.sc.counts[k]));
+  const marks=found.flatMap(i=>i.sc.marks),badMarks=marks.filter(m=>m.status!=='intact'&&m.status!=='hidden').length,changedPh=found.filter(i=>i.sc.v==='changed').length;
   let title,cls,sub;
-  if(sc==null){title='Photos not found';cls='v-missing';sub="None of the photos could be located in the design with confidence. The design may not use them, or they were transformed beyond recognition."}
-  else if(metaAI){title='AI generation declared';cls='v-regen';sub='The design file itself carries an AI-generation label in its metadata.'}
-  else if(found.some(i=>i.sc.v==='regen')){title='Likely AI-regenerated';cls='v-regen';sub='At least one photo was rebuilt: the composition survives but its original texture was replaced.'}
-  else if(found.some(i=>i.sc.v==='local')){title='Altered with new content';cls='v-local';sub='Parts of the photos were replaced with content that is not in the originals, as AI generative fill or retouching would do.'}
-  else if(found.some(i=>i.sc.v==='edited')){title='Edited, mostly original';cls='v-edited';sub='The photos are used but show edits beyond colour grading. Review the highlighted areas.'}
-  else{title='Uses your original photos';cls='v-original';sub=found.length<R.items.length?'The photos that were found keep their original grain and structure. Some photos were not found in the design.':'The located photos keep their original grain and structure. No sign of AI regeneration.'}
-  return{sc,title,cls,sub,found:found.length,cover,metaAI,photoAI}}
+  if(!found.length){title='Photos not found';cls='v-missing';sub='None of the photos could be located in the design. Try Adjust placement on a photo to position it by hand.'}
+  else if(!changedPh){title='No content changes found';cls='v-original';sub=`Everything in ${found.length>1?'the photos':'the photo'} is still there. Differences are only colour grading, filters, scaling or compression.${marks.length?` All ${marks.length} marked logo${marks.length>1?'s are':' is'} intact.`:''}`}
+  else{title=`${n||badMarks} content change${(n||badMarks)===1?'':'s'} found`;cls='v-local';
+    sub=`${Object.entries(counts).filter(e=>e[1]).map(([k,v])=>`${v} ${TYPES[k].t.toLowerCase()}`).join(' · ')||'Marked logos differ'} in ${changedPh} of ${found.length} photo${found.length>1?'s':''}. Colour grading and filters are ignored.${marks.length?` Marked logos: ${marks.length-badMarks} intact, ${badMarks} not.`:''}`}
+  let cover=0;{const D=S.design,g=60,gh=Math.round(g*D.h/D.w),m=new Uint8Array(g*gh);for(const i of found){const r=i.rect;for(let y=Math.max(0,r.y/D.h*gh|0);y<Math.min(gh,(r.y+r.h)/D.h*gh);y++)for(let x=Math.max(0,r.x/D.w*g|0);x<Math.min(g,(r.x+r.w)/D.w*g);x++)m[y*g+x]=1}cover=m.reduce((s,v)=>s+v,0)/(g*gh)}
+  return{n,counts,title,cls,sub,found:found.length,changedPh,cover,marks:marks.length,badMarks}}
 
 /* ================= rendering ================= */
-const col=v=>v==null?'var(--mute)':v<25?'var(--ok)':v<45?'var(--mid)':'var(--acc)';
-function renderAll(quiet){
-  const R=S.res,O=overall();R.O=O;
-  const arc=2*Math.PI*88;
+const lvl=s=>s<.04?'None':s<.1?'Light':s<.22?'Moderate':'Strong';
+function renderAll(){
+  const R=S.res,O=overall();R.O=O;const arc=2*Math.PI*88,frac=O.found?O.changedPh/O.found:0,ringCol=O.found?(O.changedPh?'var(--acc)':'var(--ok)'):'var(--mute)';
   $('#resBody').innerHTML=`
   <div class="card reveal">
     <div class="over">
-      <div class="gauge"><svg viewBox="0 0 200 200"><circle class="trk" cx="100" cy="100" r="88" fill="none" stroke-width="14"/><circle class="val" id="gv" cx="100" cy="100" r="88" fill="none" stroke-width="14" stroke-linecap="round" stroke="${col(O.sc)}" stroke-dasharray="${arc}" stroke-dashoffset="${arc}"/></svg>
-        <div class="ctr"><div><div class="num" id="gn">${O.sc==null?'–':0}</div><div class="lab">AI manipulation likelihood</div></div></div></div>
+      <div class="gauge"><svg viewBox="0 0 200 200"><circle class="trk" cx="100" cy="100" r="88" fill="none" stroke-width="14"/><circle class="val" id="gv" cx="100" cy="100" r="88" fill="none" stroke-width="14" stroke-linecap="round" stroke="${ringCol}" stroke-dasharray="${arc}" stroke-dashoffset="${arc}"/></svg>
+        <div class="ctr"><div><div class="num" id="gn" style="color:${ringCol}">0</div><div class="lab">content change${O.n===1?'':'s'} · ${O.changedPh} of ${O.found} photo${O.found===1?'':'s'} affected</div></div></div></div>
       <div>
         <h2 class="verdict ${O.cls}" id="vt"></h2>
-        <p class="muted" style="font-size:17px;max-width:60ch">${esc(O.sub)}</p>
-        <div class="chips">
-          <span class="chip">${R.items.length} photo${R.items.length>1?'s':''} checked</span>
-          <span class="chip">${O.found} located in the design</span>
-          <span class="chip">${pct(O.cover)}% of the design covered by your photos</span>
-          ${R.dMeta.ai?'<span class="chip ai">AI label in design metadata</span>':''}
-          ${O.photoAI?'<span class="chip ai">A "raw" photo carries an AI label</span>':''}
-          ${R.items.some(i=>i.P.meta?.camera)?'<span class="chip okc">Camera data in raw photos</span>':''}
-        </div>
-        <div>${R.items.map((it,i)=>`<div class="prow" data-go="pc-${it.id}"><span class="pn">${i+1}. ${esc(it.name)}</span><div class="track"><i data-w="${it.sc.ai??0}" style="background:${col(it.sc.ai)}"></i></div><span class="pv" style="color:${col(it.sc.ai)}">${it.sc.ai??'–'}</span></div>`).join('')}</div>
+        <p class="muted" style="font-size:17px;max-width:62ch">${esc(O.sub)}</p>
+        <div class="tiles">${Object.entries(TYPES).map(([k,t])=>`<div class="tile" style="--c:${t.c}"><b data-n="${O.counts[k]}">0</b><span>${t.t}</span></div>`).join('')}</div>
+        <div>${R.items.map((it,i)=>{const s=it.sc,k=s.v==='missing'?'–':s.regs.length;return`<div class="prow" data-go="pc-${it.id}"><span class="pn">${i+1}. ${esc(it.name)}</span><span class="small ${VL[s.v].cls}">${VL[s.v].t}${s.marks.length?` · logos ${s.marks.filter(m=>m.status==='intact').length}/${s.marks.length} intact`:''}</span><span class="pv ${VL[s.v].cls}">${k}</span></div>`}).join('')}</div>
       </div>
     </div>
     <div class="mapwrap">
       <div class="stack2" id="map"><canvas id="mapA"></canvas><canvas id="mapB"></canvas></div>
-      <div class="legend"><h3>Where your photos sit</h3><p class="small muted">Outlines show where each photo was found. Filled marks are regions that don't match the original. Anything outside the outlines came from somewhere else: text, graphics, or content none of your photos contain.</p>
-        ${R.items.map((it,i)=>`<div class="lg"><i style="background:${colHex(it.sc)}"></i><span><b>${i+1}. ${esc(it.name)}</b><br><span class="small ${VL[it.sc.v].cls}">${VL[it.sc.v].t}</span>${it.sc.v!=='missing'?` <span class="small muted">· match ${pct(it.rect.conf)}%${it.P.flip?' · mirrored':''}${it.P.manual?' · placed by hand':''}</span>`:''}</span></div>`).join('')}
+      <div class="legend"><h3>Where your photos sit</h3><p class="small muted">Dashed outlines show where each photo was found. Filled marks are content changes, coloured by type. Anything outside the outlines is the designer's own layout: text, graphics, backgrounds.</p>
+        ${Object.values(TYPES).map(t=>`<div class="lg"><i style="background:${t.c}"></i><span><b>${t.t}</b><br><span class="small muted">${t.d}</span></span></div>`).join('')}
+        <p class="small muted">${pct(O.cover)}% of the design is made of your photos.</p>
       </div>
     </div>
   </div>
   ${R.items.map((it,i)=>photoCard(it,i)).join('')}`;
-  // animate
-  requestAnimationFrame(()=>requestAnimationFrame(()=>{$('#gv').style.strokeDashoffset=arc*(1-(O.sc??0)/100);$$('.track i').forEach(t=>t.style.width=t.dataset.w+'%')}));
-  if(O.sc!=null)countTo($('#gn'),O.sc,1700);scramble($('#vt'),O.title,1100);
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{$('#gv').style.strokeDashoffset=arc*(1-(O.changedPh?Math.max(.06,frac):O.found?1:0))}));
+  countTo($('#gn'),O.n,1400);$$('.tile b[data-n]').forEach(b=>countTo(b,+b.dataset.n,1200));scramble($('#vt'),O.title,1000);
   $$('.prow').forEach(r=>r.addEventListener('click',()=>$('#'+r.dataset.go).scrollIntoView({behavior:'smooth',block:'start'})));
   drawMap();R.items.forEach(it=>mountCard(it));
-  renderForensics();renderExports();renderThumbs();observe();
+  renderExports();renderThumbs();observe();
 }
-function colHex(sc){return sc.v==='original'?'#35d0b4':sc.v==='edited'?'#f0b35a':sc.v==='missing'?'#8a8a86':'#ff5b3a'}
-const MODES=[['side','Side by side'],['swipe','Swipe'],['onion','Onion skin'],['blink','Blink'],['heat','Heatmap'],['diff','Difference ×4'],['ssim','Structure'],['texture','Texture match'],['edges','Edges'],['noise','Grain']];
-function metric(lab,val,good,txt,hint){const w=pct(clamp(good));return`<div class="m"><div class="top"><span>${lab}</span><b>${txt}</b></div><div class="track" style="height:7px;margin-top:5px"><i data-w="${w}" style="background:${good>.7?'var(--ok)':good>.45?'var(--mid)':'var(--acc)'}"></i></div><div class="hint">${hint}</div></div>`}
+const MODES=[['heat','Changes'],['side','Side by side'],['swipe','Swipe'],['onion','Onion skin'],['blink','Blink'],['struct','Shape map'],['colour','Colour map'],['diff','Difference'],['edges','Edges']];
+const MLAB={heat:'Content changes highlighted on the design · boxes are numbered as in the list',side:'Design (left) · original photo (right)',swipe:'Drag: original photo on the left, design on the right',onion:'Slide to fade between original and design',blink:'Alternates between original and design',
+  struct:'Shape changes · bright = shapes differ from the original',colour:'Local colour changes after cancelling filters · bright = recoloured',diff:'Difference ×3 after cancelling colour grading and filters',edges:'Edges · red = only in design · blue = only in photo · white = both'};
+function stat(lab,val,hint){return`<div class="m"><div class="top"><span>${lab}</span><b>${val}</b></div>${hint?`<div class="hint">${hint}</div>`:''}</div>`}
 function photoCard(it,i){const s=it.sc,c=it.c,miss=s.v==='missing';
   return`<div class="card pc reveal" id="pc-${it.id}">
-   <div class="pch"><img src="${it.P.url}" alt=""><div class="tt"><h3>${i+1}. ${esc(it.name)}</h3><div class="small muted">${it.P.w}×${it.P.h} · ${miss?'no confident match · showing the closest candidate':`found at ${Math.round(it.rect.w)}×${Math.round(it.rect.h)} px in the design (${(it.rect.w/it.P.w*100).toFixed(0)}% scale)${it.P.flip?' · mirrored':''}`}</div></div>
-     <span class="badge ${VL[s.v].cls}">${VL[s.v].t}</span>${!miss?`<span class="pv" style="font-family:var(--disp);font-size:34px;color:${col(s.ai)}">${s.ai}</span>`:''}</div>
+   <div class="pch"><img src="${it.P.url}" alt=""><div class="tt"><h3>${i+1}. ${esc(it.name)}</h3><div class="small muted">${it.P.w}×${it.P.h} · ${miss?'no confident match · showing the closest candidate':`found at ${Math.round(it.rect.w)}×${Math.round(it.rect.h)} px in the design (${(it.rect.w/it.P.w*100).toFixed(0)}% scale)${it.P.flip?' · mirrored':''}${it.P.manual?' · placed by hand':''}`}</div></div>
+     <span class="badge ${VL[s.v].cls}">${VL[s.v].t}</span></div>
    <div class="pgrid">
      <div>
-       <div class="modes" role="tablist">${MODES.map((m,k)=>`<button data-m="${m[0]}" class="${k===4?'on':''}" title="Key ${(k+1)%10}">${m[1]}</button>`).join('')}</div>
+       <div class="modes" role="tablist">${MODES.map((m,k)=>`<button data-m="${m[0]}" class="${k===0?'on':''}" title="Key ${k+1}">${m[1]}</button>`).join('')}</div>
        <div class="view"><canvas></canvas></div>
-       <div class="vbar"><span class="lbl vlab">Heatmap of differences</span><input type="range" class="vsl hide" min="0" max="100" value="50" aria-label="Blend"><button class="btn sm lp">Loupe</button></div>
+       <div class="vbar"><span class="lbl vlab"></span><input type="range" class="vsl hide" min="0" max="100" value="50" aria-label="Blend"><button class="btn sm lp">Loupe</button></div>
      </div>
      <div>
-       <div class="metrics">
-        ${metric('Structural similarity',c.ssm,(c.ssm-.45)/.5,(c.ssm*100).toFixed(1)+'%','Shapes, light and shadow (SSIM).')}
-        ${metric('Grain and texture match',s.midClean,(s.midClean-.2)/.65,(s.midClean*100).toFixed(0)+'%','Does the original micro-texture survive outside edited areas?')}
-        ${metric('Textured areas that lost their grain',s.texLoss,1-(s.texLoss-.05)/.5,(s.texLoss*100).toFixed(0)+'%','High values point to re-generation or heavy denoising.')}
-        ${metric('Edge alignment',c.edgeCorr,(c.edgeCorr-.35)/.55,(c.edgeCorr*100).toFixed(0)+'%','Outlines in the same place.')}
-        ${metric('Changed area',s.chPct,1-s.chPct/.25,(s.chPct*100).toFixed(1)+'%',`${s.regs.length} region${s.regs.length===1?'':'s'} above the sensitivity threshold.`)}
-        ${metric('Perceptual hash distance',c.ham,1-c.ham/24,c.ham+' / 63 bits','Under 10 means the same picture.')}
-        ${metric('Fine detail ratio',c.detail,1-Math.abs(Math.log(c.detail))/1.2,c.detail.toFixed(2)+'×','High-frequency energy in the design versus the photo. Far from 1 means smoothing or invented detail.')}
-        ${metric('Colour grading',c.shift,1-c.shift/.6,c.shift<.03?'None':c.shift<.1?'Light':c.shift<.25?'Moderate':'Strong','Measured before compensation; grading alone is not manipulation.')}
+       <div class="tiles sm">${Object.entries(TYPES).map(([k,t])=>`<div class="tile" style="--c:${t.c}"><b>${s.counts[k]}</b><span>${t.t}</span></div>`).join('')}</div>
+       <div class="metrics" style="margin-top:14px">
+        ${stat('Changed area',miss?'–':(s.chPct*100).toFixed(1)+'%','Share of the visible photo whose content differs.')}
+        ${stat('Shape match',miss?'–':pct(c.smatch)+'%','How closely shapes and details match after cancelling filters.')}
+        ${stat('Colour grading and filters',lvl(c.shift),'Detected and ignored. Only local differences count.')}
+        ${stat('Placement match',pct(Math.max(0,it.rect.conf))+'%','How confidently the photo was located.')}
        </div>
-       <div><div class="speclab" style="margin-top:14px"><span>Frequency spectrum <b style="color:var(--acc)">design</b> vs <b style="color:var(--ok)">photo</b></span><span>coarse → fine</span></div><svg class="spec" viewBox="0 0 300 100" preserveAspectRatio="none">${specPath(c.rA,c.rB)}</svg></div>
+       <div class="explain ${s.v==='unchanged'?'good':''}">${esc(explain(it))}</div>
      </div>
    </div>
-   <div class="explain ${s.v==='original'?'good':''}">${esc(explain(it))}</div>
-   ${s.regs.length&&!miss?`<div class="regions">${s.regs.slice(0,12).map((r,k)=>`<span class="rg" data-k="${k}">Region ${k+1} · ${(r.area*100).toFixed(1)}% · strength ${pct(clamp(r.str/.5))}%</span>`).join('')}</div>`:''}
-   <div class="pcact"><button class="btn sm adj">Adjust placement</button><button class="btn sm sv hide">Save heatmap</button><button class="btn sm svc hide">Save comparison</button></div>
+   ${s.marks.length?`<h3 class="gh">Marked logos</h3><div class="gal">${s.marks.map((m,k)=>gcard(m,k,'m')).join('')}</div>`:''}
+   ${!miss&&s.regs.length?`<h3 class="gh">Changes found <span class="small muted">(${s.regs.length})</span></h3><div class="gal">${s.regs.slice(0,24).map((r,k)=>gcard(r,k,'r')).join('')}</div>${s.regs.length>24?`<p class="small muted">${s.regs.length-24} smaller changes are marked in the viewer.</p>`:''}`:''}
+   ${!miss&&!s.regs.length&&!s.marks.length?`<div class="allgood"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Nothing was removed, added or changed in this photo.</div>`:''}
+   <div class="pcact"><button class="btn sm mkb">Mark logos${it.P.marks?.length?` (${it.P.marks.length})`:''}</button><button class="btn sm adj">Adjust placement</button><button class="btn sm svc">Save this view</button></div>
   </div>`}
-function specPath(a,b){const all=[...a,...b].filter(v=>v>0),mn=Math.min(...all),mx=Math.max(...all),pts=arr=>arr.map((v,i)=>`${(i/(arr.length-1)*300).toFixed(1)},${(95-(v-mn)/(mx-mn||1)*88).toFixed(1)}`).join(' ');
-  return`<polyline points="${pts(b)}" fill="none" stroke="#35d0b4" stroke-width="2" vector-effect="non-scaling-stroke"/><polyline points="${pts(a)}" fill="none" stroke="#ff5b3a" stroke-width="2" vector-effect="non-scaling-stroke"/>`}
+function gcard(r,k,kind){const isM=kind==='m',t=isM?MARKS[r.status]:TYPES[r.type];
+  return`<div class="gcard" data-kind="${kind}" data-k="${k}" style="--c:${t.c}"><div class="gtop"><span class="tchip">${isM?esc(r.name):'#'+(k+1)} · ${t.t}</span>${isM?`<span class="small muted">${r.status==='hidden'?'cropped out or covered':pct(r.frac)+'% differs'}</span>`:`<span class="small muted">${(r.area*100).toFixed(r.area<.01?2:1)}% of photo</span>`}</div>
+    <div class="pair"><figure><canvas data-src="B"></canvas><figcaption>Original</figcaption></figure><figure><canvas data-src="A"></canvas><figcaption>Design</figcaption></figure></div></div>`}
 
-/* per-photo viewer */
-function imgs(it){if(it._im)return it._im;const c=it.c,s=it.sc,{W,H}=c,n=W*H;const A=new ImageData(Uint8ClampedArray.from(c.a),W,H);for(let i=0;i<n;i++)A.data[i*4+3]=c.mask[i]?255:0;
-  const B=new ImageData(Uint8ClampedArray.from(c.bn),W,H);
-  const toC=id=>{const k=cv(id.width,id.height);ctx(k).putImageData(id,0,0);return k};
-  const heat=new ImageData(W,H);for(let i=0;i<n;i++){const g=c.gA[i]*.42,t=clamp((c.dif[i]-s.thr*.5)/(.45)),h=ramp(HOT,.35+t*.65),al=s.ch[i]?.9:t*.55;heat.data.set([g*(1-al)+h[0]*al,g*(1-al)+h[1]*al,g*(1-al)+h[2]*al,c.mask[i]?255:40],i*4)}
-  const diff=new ImageData(W,H);for(let i=0;i<n;i++)for(let k=0;k<3;k++){diff.data[i*4+k]=Math.min(255,Math.abs(c.a[i*4+k]-c.bn[i*4+k])*4)}for(let i=0;i<n;i++)diff.data[i*4+3]=255;
-  const ssim=mapImg(c.ss,W,H,v=>ramp(HOT,1-clamp(v)),c.mask);
-  const tex=new ImageData(W,H);for(let i=0;i<n;i++){const g=c.gA[i]*.35;let col=[g,g,g];if(c.tex[i]){const v=clamp(c.lc[i]);col=v>.5?ramp(COOL,.3+v*.7):ramp(HOT,.4+(1-v)*.6)}tex.data.set([...col,c.mask[i]?255:40],i*4)}
-  const ed=new ImageData(W,H);let em=0;for(let i=0;i<n;i++)em=Math.max(em,c.eA[i],c.eB[i]);em=em*.35||1;for(let i=0;i<n;i++){const a=clamp(c.eA[i]/em),b=clamp(c.eB[i]/em);ed.data.set([255*a*.98+40*b,91*a+208*b,58*a+180*b,255],i*4)}
-  const ns=new ImageData(W*2+6,H);const amp=v=>clamp(128+v*9,0,255);for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x,o1=(y*(W*2+6)+x)*4,o2=(y*(W*2+6)+x+W+6)*4,va=amp(c.fineA[i]),vb=amp(c.fineB[i]);ns.data.set([va,va,va,255],o1);ns.data.set([vb,vb,vb,255],o2)}
-  return it._im={A:toC(A),B:toC(B),heat:toC(heat),diff:toC(diff),ssim:toC(ssim),tex:toC(tex),ed:toC(ed),ns:toC(ns)}}
-const MLAB={side:'Design (left) · original photo (right)',swipe:'Drag to swipe: original photo on the left, design on the right',onion:'Slide to fade between original and design',blink:'Alternates between original and design',heat:'Heatmap of differences · boxes mark changed regions',diff:'Raw difference ×4 after colour matching',ssim:'Structure map · bright = structure changed',texture:'Texture match · teal = original grain kept · red = grain replaced',edges:'Edges · red = design only · teal = photo only · white = both',noise:'Grain residual: design (left) · original (right)'};
+/* per-photo images */
+function imgs(it){if(it._im)return it._im;const c=it.c,s=it.sc,{W,H}=c,n=W*H;
+  const toC=(d,w=W,h=H)=>{const k=cv(w,h);ctx(k).putImageData(new ImageData(d,w,h),0,0);return k};
+  const A=Uint8ClampedArray.from(c.a);for(let i=0;i<n;i++)A[i*4+3]=c.mask[i]?255:0;
+  const heat=new Uint8ClampedArray(n*4),st=new Uint8ClampedArray(n*4),co=new Uint8ClampedArray(n*4),df=new Uint8ClampedArray(n*4),ed=new Uint8ClampedArray(n*4);
+  let em=0;for(let i=0;i<n;i++)em=Math.max(em,c.edA[i],c.edB[i]);em=em*.3||1;
+  for(let i=0;i<n;i++){const o=i*4,g=c.gA[i],al=c.mask[i]?255:40;
+    if(s.ch[i]){heat[o]=g*.25+255*.75;heat[o+1]=g*.25+91*.75;heat[o+2]=g*.25+58*.75}else{heat[o]=heat[o+1]=heat[o+2]=g*.5+20}heat[o+3]=al;
+    const h1=ramp(HOT,clamp(c.sc[i]*1.3));st[o]=h1[0];st[o+1]=h1[1];st[o+2]=h1[2];st[o+3]=al;
+    const h2=ramp(HOT,clamp(c.dcol[i]*3));co[o]=h2[0];co[o+1]=h2[1];co[o+2]=h2[2];co[o+3]=al;
+    for(let k=0;k<3;k++)df[o+k]=Math.min(255,Math.abs(c.a[o+k]-c.bf[o+k])*3);df[o+3]=255;
+    const p=clamp(c.edA[i]/em),q=clamp(c.edB[i]/em);ed[o]=255*p*.98+40*q;ed[o+1]=91*p+150*q;ed[o+2]=58*p+255*q;ed[o+3]=255}
+  return it._im={A:toC(A),B:toC(Uint8ClampedArray.from(c.b)),heat:toC(heat),struct:toC(st),colour:toC(co),diff:toC(df),edges:toC(ed)}}
+function drawBoxes(x,it,hi){const s=it.sc;
+  s.regs.forEach((r,k)=>{const c=TYPES[r.type].c,on=hi&&hi.kind==='r'&&hi.k===k;x.strokeStyle=on?'#fff':c;x.lineWidth=on?3.5:2;x.strokeRect(r.x+.5,r.y+.5,r.w,r.h);
+    const ty=r.y-18<0?r.y:r.y-18;x.fillStyle=c;x.fillRect(r.x,ty,24,18);x.fillStyle='#111';x.font='700 12px Inter,sans-serif';x.fillText(k+1,r.x+5,ty+13)});
+  s.marks.forEach((m,k)=>{const c=MARKS[m.status].c,on=hi&&hi.kind==='m'&&hi.k===k;x.setLineDash([7,5]);x.strokeStyle=on?'#fff':c;x.lineWidth=on?3.5:2.5;x.strokeRect(m.x+.5,m.y+.5,m.w,m.h);x.setLineDash([]);
+    x.font='700 12px Inter,sans-serif';const tw=x.measureText(m.name).width+10,ty=m.y+m.h+18>it.c.H?m.y+m.h-18:m.y+m.h;x.fillStyle=c;x.fillRect(m.x,ty,tw,18);x.fillStyle='#111';x.fillText(m.name,m.x+5,ty+13)})}
+function cropTo(canvas,src,r){const pad=Math.max(8,Math.round(Math.max(r.w,r.h)*.25)),x0=Math.max(0,r.x-pad),y0=Math.max(0,r.y-pad),x1=Math.min(src.width,r.x+r.w+pad),y1=Math.min(src.height,r.y+r.h+pad),w=x1-x0,h=y1-y0,
+  k=Math.min(3,260/Math.max(w,h));canvas.width=Math.max(1,Math.round(w*k));canvas.height=Math.max(1,Math.round(h*k));const x=ctx(canvas);x.imageSmoothingEnabled=k<2;x.drawImage(src,x0,y0,w,h,0,0,canvas.width,canvas.height);
+  x.strokeStyle='rgba(255,255,255,.85)';x.setLineDash([5,4]);x.lineWidth=1.5;x.strokeRect((r.x-x0)*k+.5,(r.y-y0)*k+.5,r.w*k,r.h*k);return canvas}
+
+/* viewer */
 function mountCard(it){const card=$('#pc-'+it.id),cvs=card.querySelector('.view canvas'),sl=card.querySelector('.vsl'),lab=card.querySelector('.vlab');
-  const V={mode:'heat',t:.5,blink:0,hi:-1};it.V=V;
-  const render=()=>{const I=imgs(it),{W,H}=it.c,x=ctx(cvs);let w=W,h=H;if(V.mode==='side'||V.mode==='noise')w=W*2+6;if(cvs.width!==w||cvs.height!==h){cvs.width=w;cvs.height=h}x.clearRect(0,0,w,h);
+  const V={mode:'heat',t:.5,blink:0,hi:null};it.V=V;
+  const render=()=>{const I=imgs(it),{W,H}=it.c,x=ctx(cvs);const w=V.mode==='side'?W*2+6:W;if(cvs.width!==w||cvs.height!==H){cvs.width=w;cvs.height=H}x.clearRect(0,0,w,H);
     switch(V.mode){case'side':x.drawImage(I.A,0,0);x.drawImage(I.B,W+6,0);break;
       case'swipe':{const sx=Math.round(W*V.t);x.drawImage(I.A,0,0);x.drawImage(I.B,0,0,sx,H,0,0,sx,H);x.fillStyle='#fff';x.fillRect(sx-1,0,2,H);x.beginPath();x.arc(sx,H/2,12,0,7);x.fill();x.fillStyle='#ff5b3a';x.beginPath();x.arc(sx,H/2,5,0,7);x.fill();break}
       case'onion':x.drawImage(I.B,0,0);x.globalAlpha=V.t;x.drawImage(I.A,0,0);x.globalAlpha=1;break;
-      case'blink':x.drawImage(V.blink?I.A:I.B,0,0);x.fillStyle='rgba(0,0,0,.6)';x.fillRect(8,8,96,26);x.fillStyle='#fff';x.font='600 14px Inter,sans-serif';x.fillText(V.blink?'Design':'Original',16,26);break;
-      case'heat':x.drawImage(I.heat,0,0);boxes(x);break;case'diff':x.drawImage(I.diff,0,0);break;case'ssim':x.drawImage(I.ssim,0,0);boxes(x);break;
-      case'texture':x.drawImage(I.tex,0,0);break;case'edges':x.drawImage(I.ed,0,0);break;case'noise':x.drawImage(I.ns,0,0);break}};
-  const boxes=x=>{it.sc.regs.slice(0,12).forEach((r,k)=>{x.strokeStyle=k===V.hi?'#fff':'#ff5b3a';x.lineWidth=k===V.hi?3:2;x.setLineDash([6,4]);x.strokeRect(r.x+.5,r.y+.5,r.w,r.h);x.setLineDash([]);x.fillStyle='#ff5b3a';x.fillRect(r.x,r.y-18<0?r.y:r.y-18,22,18);x.fillStyle='#fff';x.font='700 12px Inter,sans-serif';x.fillText(k+1,r.x+6,(r.y-18<0?r.y:r.y-18)+13)})};
+      case'blink':x.drawImage(V.blink?I.A:I.B,0,0);x.fillStyle='rgba(0,0,0,.6)';x.fillRect(8,8,96,26);x.fillStyle='#fff';x.font='600 14px Inter,sans-serif';x.fillText(V.blink?'Design':'Original',16,26);drawBoxes(x,it,V.hi);break;
+      default:x.drawImage(I[V.mode],0,0);if(V.mode!=='edges'&&V.mode!=='diff')drawBoxes(x,it,V.hi)}};
   const setMode=m=>{V.mode=m;card.querySelectorAll('.modes button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));lab.textContent=MLAB[m];sl.classList.toggle('hide',!(m==='swipe'||m==='onion'));
-    clearInterval(V.bi);if(m==='blink')V.bi=setInterval(()=>{if(!document.body.contains(cvs))return clearInterval(V.bi);V.blink^=1;render()},550);render()};
-  it.setMode=setMode;
+    clearInterval(V.bi);if(m==='blink')V.bi=setInterval(()=>{if(!document.body.contains(cvs))return clearInterval(V.bi);V.blink^=1;render()},600);render()};
+  it.setMode=setMode;it.render=render;
   card.querySelector('.modes').addEventListener('click',e=>{const b=e.target.closest('button');if(b){setMode(b.dataset.m);S.lastCard=it}});
   sl.addEventListener('input',()=>{V.t=sl.value/100;render()});
   let drag=false;const pos=e=>{const r=cvs.getBoundingClientRect();return clamp((e.clientX-r.left)/r.width)};
   cvs.addEventListener('pointerdown',e=>{S.lastCard=it;if(V.mode==='swipe'||V.mode==='onion'){drag=true;cvs.setPointerCapture(e.pointerId);V.t=pos(e);sl.value=V.t*100;render()}});
   cvs.addEventListener('pointermove',e=>{if(drag){V.t=pos(e);sl.value=V.t*100;render()}loupeMove(e,cvs)});
   cvs.addEventListener('pointerup',()=>drag=false);cvs.addEventListener('pointerleave',()=>{$('#loupe').style.display='none'});
-  card.querySelector('.lp').addEventListener('click',e=>{LOUPE=!LOUPE;e.currentTarget.classList.toggle('pri',LOUPE);toast(LOUPE?'Loupe on: hover the image':'Loupe off')});
-  card.querySelectorAll('.rg').forEach(r=>{r.addEventListener('mouseenter',()=>{V.hi=+r.dataset.k;if(V.mode!=='heat'&&V.mode!=='ssim')setMode('heat');else render()});r.addEventListener('mouseleave',()=>{V.hi=-1;render()});r.addEventListener('click',()=>{V.hi=+r.dataset.k;setMode('heat')})});
+  card.querySelector('.lp').addEventListener('click',e=>{LOUPE=!LOUPE;$$('.lp').forEach(b=>b.classList.toggle('pri',LOUPE));toast(LOUPE?'Loupe on: hover the image':'Loupe off')});
+  // gallery crops
+  const I=imgs(it);card.querySelectorAll('.gcard').forEach(g=>{const r=g.dataset.kind==='m'?it.sc.marks[+g.dataset.k]:it.sc.regs[+g.dataset.k];g.querySelectorAll('canvas').forEach(k=>cropTo(k,I[k.dataset.src],r));
+    const hi={kind:g.dataset.kind,k:+g.dataset.k};
+    g.addEventListener('mouseenter',()=>{V.hi=hi;render()});g.addEventListener('mouseleave',()=>{V.hi=null;render()});
+    g.addEventListener('click',()=>{V.hi=hi;if(V.mode!=='blink')setMode('heat');else render();card.querySelector('.view').scrollIntoView({behavior:'smooth',block:'center'})})});
   card.querySelector('.adj').addEventListener('click',()=>openAlign(it.P));
-  const sv=card.querySelector('.sv'),svc=card.querySelector('.svc');
-  sv.classList.remove('hide');svc.classList.remove('hide');
-  sv.addEventListener('click',async()=>{const k=cv(it.c.W,it.c.H),x=ctx(k);x.drawImage(imgs(it).heat,0,0);const m=V.mode;V.mode='heat';boxes(x);V.mode=m;save(fileBase(it.name)+'-heatmap.png',await new Promise(r=>k.toBlob(r,'image/png')))});
-  svc.addEventListener('click',async()=>save(fileBase(it.name)+'-'+V.mode+'.png',await new Promise(r=>cvs.toBlob(r,'image/png'))));
+  card.querySelector('.mkb').addEventListener('click',()=>openMarks(it.P));
+  card.querySelector('.svc').addEventListener('click',async()=>save(fileBase(it.name)+'-'+V.mode+'.png',await new Promise(r=>cvs.toBlob(r,'image/png'))));
   card.addEventListener('pointerenter',()=>S.lastCard=it);
   setMode('heat')}
 let LOUPE=false;
 function loupeMove(e,src){const L=$('#loupe');if(!LOUPE){L.style.display='none';return}const r=src.getBoundingClientRect(),sx=(e.clientX-r.left)/r.width*src.width,sy=(e.clientY-r.top)/r.height*src.height;
-  L.style.display='block';L.style.left=(e.clientX+20)+'px';L.style.top=(e.clientY-185)+'px';const c=L.querySelector('canvas'),x=ctx(c),z=40*src.width/r.width/3;x.imageSmoothingEnabled=false;x.fillStyle='#000';x.fillRect(0,0,170,170);x.drawImage(src,sx-z,sy-z,z*2,z*2,0,0,170,170)}
+  L.style.display='block';L.style.left=Math.min(innerWidth-180,e.clientX+20)+'px';L.style.top=Math.max(10,e.clientY-185)+'px';const c=L.querySelector('canvas'),x=ctx(c),z=40*src.width/r.width/3;x.imageSmoothingEnabled=false;x.fillStyle='#000';x.fillRect(0,0,170,170);x.drawImage(src,sx-z,sy-z,z*2,z*2,0,0,170,170)}
 
 /* design map with marching outlines */
 let mapRAF;
-function drawMap(){const D=S.design,box=$('#map'),A=$('#mapA'),B=$('#mapB'),M=Math.min(1,1000/Math.max(D.w,D.h)),W=Math.round(D.w*M),H=Math.round(D.h*M);
+function drawMap(){const D=S.design,A=$('#mapA'),B=$('#mapB'),M=Math.min(1,1000/Math.max(D.w,D.h)),W=Math.round(D.w*M),H=Math.round(D.h*M);
   A.width=B.width=W;A.height=B.height=H;ctx(A).drawImage(D.img,0,0,W,H);
   const x=ctx(B),items=S.res.items;cancelAnimationFrame(mapRAF);let off=0;
-  const tick=()=>{x.clearRect(0,0,W,H);items.forEach((it,i)=>{if(it.sc.v==='missing')return;const r=it.rect,c=colHex(it.sc),k=r.w/it.c.W;
-      x.fillStyle=c+'55';it.sc.regs.forEach(g=>x.fillRect((r.x+g.x*k)*M,(r.y+g.y*k)*M,g.w*k*M,g.h*k*M));
+  const tick=()=>{x.clearRect(0,0,W,H);items.forEach((it,i)=>{if(it.sc.v==='missing')return;const r=it.rect,k=r.w/it.c.W,c=it.sc.v==='changed'?'#ff5b3a':'#35d0b4';
+      it.sc.regs.forEach(g=>{x.fillStyle=TYPES[g.type].c+'77';x.fillRect((r.x+g.x*k)*M,(r.y+g.y*k)*M,g.w*k*M,g.h*k*M);x.strokeStyle=TYPES[g.type].c;x.lineWidth=1.5;x.strokeRect((r.x+g.x*k)*M,(r.y+g.y*k)*M,g.w*k*M,g.h*k*M)});
       x.strokeStyle=c;x.lineWidth=2.5;x.setLineDash([10,6]);x.lineDashOffset=-off;x.strokeRect(r.x*M,r.y*M,r.w*M,r.h*M);x.setLineDash([]);
       x.fillStyle=c;x.beginPath();x.arc(r.x*M+16,r.y*M+16,13,0,7);x.fill();x.fillStyle='#111';x.font='800 14px Syne,sans-serif';x.textAlign='center';x.fillText(i+1,r.x*M+16,r.y*M+21);x.textAlign='start'});
     off+=.4;if(!RM&&document.body.contains(B))mapRAF=requestAnimationFrame(tick)};tick()}
 
-/* forensics section */
-function metaBlock(A,m,role){const f=m.flags,ff=m.fields;
-  return`<div class="card reveal"><h3 style="word-break:break-word">${esc(role)}: ${esc(A.name)}</h3><p class="small muted">${esc(m.format)} · ${A.w}×${A.h} · ${fmtB(A.size)}</p>
-  ${f.length?f.map(x=>`<div class="flag ${x.kind}"><i></i><div><b>${esc(x.lab)}</b><br><code>${esc(x.snip.slice(0,140))}</code></div></div>`).join(''):`<div class="flag"><i></i><div>No AI or editing-software labels found.${role==='Design'?' Most platforms strip metadata, so absence proves nothing.':''}</div></div>`}
-  ${m.camera?'<div class="flag ok"><i></i><div>Camera capture data present.</div></div>':''}
-  ${ff.length?`<table style="margin-top:8px"><tbody>${ff.slice(0,16).map(r=>`<tr><th>${esc(r[0])}</th><td>${esc(r[1])}</td></tr>`).join('')}</tbody></table>`:''}</div>`}
-function renderForensics(){const R=S.res,F=R.F,D=S.design;
-  $('#forBody').innerHTML=`<div class="fgrid">
-   <div class="card reveal"><h3>Error level analysis</h3><p class="small muted">The design is re-saved as JPEG and compared with itself. Pasted or generated areas often re-compress differently and glow brighter or darker than their surroundings. Text and sharp edges always glow.</p><div class="fimg"><canvas id="fEla"></canvas></div></div>
-   <div class="card reveal"><h3>Noise consistency</h3><p class="small muted">Sensor grain per block. A real photo has even grain; AI-made or pasted areas are often smooth or carry a different grain. ${pct(F.smoothShare)}% of detailed blocks are unusually clean.</p><div class="fimg"><canvas id="fNm"></canvas></div></div>
-   <div class="card reveal"><h3>Frequency spectrum</h3><p class="small muted">Bright dots or grid lines away from the centre point to resampling, upscaling or generator patterns. ${F.peaks>40?`<b style="color:var(--acc)">${F.peaks} strong periodic peaks found.</b>`:`${F.peaks} periodic peaks, within the normal range.`}</p><div class="fimg" style="max-width:360px"><canvas id="fSp"></canvas></div></div>
-  </div>
-  <h3 style="margin:28px 0 12px">Metadata and hidden labels</h3>
-  <div class="fgrid">${metaBlock(D,R.dMeta,'Design')}${R.items.map((it,i)=>metaBlock(it.P,it.P.meta,'Photo '+(i+1))).join('')}</div>`;
-  const put=(id,im)=>{const c=$(id);c.width=im.width;c.height=im.height;ctx(c).putImageData(im,0,0)};put('#fEla',F.ela);put('#fNm',F.nm);put('#fSp',F.sp)}
-
-/* exports */
-let DL=null,SAMPLE=null;
+/* ================= exports ================= */
+let DL=null;
 const fileBase=n=>n.replace(/\.[^.]+$/,'').replace(/[^\w-]+/g,'-').slice(0,40)||'image';
 async function save(name,data){
   if(DL){try{await DL.save({filename:name,data});toast('Saved '+name)}catch(e){if(e?.code!=='declined')toast("Couldn't save: "+(e?.message||e?.code||'unavailable'))}return}
-  // standalone website: ordinary browser download
   const type=/\.html$/.test(name)?'text/html':/\.json$/.test(name)?'application/json':'image/png',blob=data instanceof Blob?data:new Blob([data],{type});
   const url=URL.createObjectURL(blob),a=Object.assign(document.createElement('a'),{href:url,download:name});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);toast('Downloaded '+name)}
-function summaryText(){const R=S.res,O=R.O;return[`Retrace report · ${new Date(R.at).toLocaleString()}`,`Design: ${S.design.name} (${S.design.w}×${S.design.h})`,`Verdict: ${O.title} · AI manipulation likelihood ${O.sc??'n/a'}/100`,`Photos located: ${O.found}/${R.items.length} · design covered by photos: ${pct(O.cover)}%`,
-  ...R.items.map((it,i)=>`${i+1}. ${it.name}: ${VL[it.sc.v].t}${it.sc.ai!=null?` · score ${it.sc.ai} · SSIM ${(it.c.ssm*100).toFixed(1)}% · texture match ${pct(it.sc.midClean)}% · changed ${(it.sc.chPct*100).toFixed(1)}% in ${it.sc.regs.length} regions`:''}`),
-  R.dMeta.flags.length?'Design metadata: '+R.dMeta.flags.map(f=>f.lab).join('; '):'Design metadata: no AI labels found'].join('\n')}
-function reportData(){const R=S.res;return{tool:'Retrace',date:new Date(R.at).toISOString(),settings:{...ST},design:{name:S.design.name,w:S.design.w,h:S.design.h,metadata:R.dMeta.fields,flags:R.dMeta.flags},overall:{score:R.O.sc,verdict:R.O.title,coverage:R.O.cover},
-  photos:R.items.map(it=>({name:it.name,verdict:VL[it.sc.v].t,score:it.sc.ai,placement:{x:Math.round(it.rect.x),y:Math.round(it.rect.y),w:Math.round(it.rect.w),h:Math.round(it.rect.h),mirrored:it.P.flip,match:+it.rect.conf.toFixed(3)},
-   ssim:+it.c.ssm.toFixed(4),textureMatch:+it.sc.midClean.toFixed(4),textureLoss:+it.sc.texLoss.toFixed(4),edgeAlignment:+it.c.edgeCorr.toFixed(4),changedArea:+it.sc.chPct.toFixed(4),phashDistance:it.c.ham,detailRatio:+it.c.detail.toFixed(3),
-   regions:it.sc.regs.map(r=>{const k=it.rect.w/it.c.W;return{x:Math.round(it.rect.x+r.x*k),y:Math.round(it.rect.y+r.y*k),w:Math.round(r.w*k),h:Math.round(r.h*k),area:+r.area.toFixed(4)}}),metadata:it.P.meta?.fields,flags:it.P.meta?.flags}))}}
+function summaryText(){const R=S.res,O=R.O;return[`Retrace report · ${new Date(R.at).toLocaleString()}`,`Design: ${S.design.name} (${S.design.w}×${S.design.h})`,`Result: ${O.title}`,
+  ...R.items.map((it,i)=>{const s=it.sc;return[`${i+1}. ${it.name}: ${VL[s.v].t}${s.v!=='missing'?` · filters ${lvl(it.c.shift).toLowerCase()} (ignored)`:''}`,
+    ...s.regs.map((r,k)=>`   #${k+1} ${TYPES[r.type].t} · ${(r.area*100).toFixed(2)}% of the photo`),...s.marks.map(m=>`   Logo "${m.name}": ${MARKS[m.status].t}`)].join('\n')})].join('\n')}
+function reportData(){const R=S.res;return{tool:'Retrace',date:new Date(R.at).toISOString(),settings:{...ST},design:{name:S.design.name,w:S.design.w,h:S.design.h},result:R.O.title,
+  photos:R.items.map(it=>{const k=it.rect.w/it.c.W,tr=r=>({x:Math.round(it.rect.x+r.x*k),y:Math.round(it.rect.y+r.y*k),w:Math.round(r.w*k),h:Math.round(r.h*k)});
+   return{name:it.name,result:VL[it.sc.v].t,placement:{...tr({x:0,y:0,w:it.c.W,h:it.c.H}),mirrored:it.P.flip,match:+it.rect.conf.toFixed(3)},filters:lvl(it.c.shift),changedArea:+it.sc.chPct.toFixed(4),
+    changes:it.sc.regs.map(r=>({type:r.type,area:+r.area.toFixed(4),inDesign:tr(r)})),logos:it.sc.marks.map(m=>({name:m.name,status:m.status,inDesign:tr(m)}))}})}}
 function htmlReport(){const R=S.res,O=R.O,map=cv($('#mapA').width,$('#mapA').height);ctx(map).drawImage($('#mapA'),0,0);ctx(map).drawImage($('#mapB'),0,0);
-  const rows=R.items.map((it,i)=>{const im=it.sc.v!=='missing'?imgs(it).heat.toDataURL('image/jpeg',.85):'';return`<section><h2>${i+1}. ${esc(it.name)} — ${VL[it.sc.v].t}${it.sc.ai!=null?' · '+it.sc.ai+'/100':''}</h2><p>${esc(explain(it))}</p>${im?`<img src="${im}">`:''}</section>`}).join('');
-  return`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Retrace report</title><style>body{font:16px/1.5 system-ui;max-width:900px;margin:40px auto;padding:0 20px;color:#151515}img{max-width:100%;border-radius:8px}h1{font-size:34px}pre{white-space:pre-wrap;background:#f3f1ec;padding:14px;border-radius:8px}</style></head><body><h1>${esc(O.title)} · ${O.sc??'–'}/100</h1><p>${esc(O.sub)}</p><img src="${map.toDataURL('image/jpeg',.85)}"><pre>${esc(summaryText())}</pre>${rows}</body></html>`}
+  const sec=R.items.map((it,i)=>{const s=it.sc;if(s.v==='missing')return`<section><h2>${i+1}. ${esc(it.name)} · Not found</h2></section>`;const I=imgs(it),v=cv(it.c.W,it.c.H),x=ctx(v);x.drawImage(I.heat,0,0);drawBoxes(x,it,null);
+    const card=(r,lab,col)=>`<div class="g"><b style="color:${col}">${esc(lab)}</b><div><img src="${cropTo(cv(1,1),I.B,r).toDataURL('image/jpeg',.88)}"><img src="${cropTo(cv(1,1),I.A,r).toDataURL('image/jpeg',.88)}"></div><small>original · design</small></div>`;
+    return`<section><h2>${i+1}. ${esc(it.name)} · ${VL[s.v].t}</h2><p>${esc(explain(it))}</p><img src="${v.toDataURL('image/jpeg',.85)}">
+     <div class="gal">${s.marks.map(m=>card(m,`${m.name}: ${MARKS[m.status].t}`,MARKS[m.status].c)).join('')}${s.regs.map((r,k)=>card(r,`#${k+1} ${TYPES[r.type].t}`,TYPES[r.type].c)).join('')}</div></section>`}).join('');
+  return`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Retrace report</title><style>body{font:16px/1.5 system-ui;max-width:960px;margin:40px auto;padding:0 20px;color:#151515}img{max-width:100%;border-radius:8px}h1{font-size:34px}pre{white-space:pre-wrap;background:#f3f1ec;padding:14px;border-radius:8px}.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}.g{border:1px solid #ddd;border-radius:10px;padding:10px}.g div{display:grid;grid-template-columns:1fr 1fr;gap:6px}section{margin-top:36px}</style></head><body><h1>${esc(O.title)}</h1><p>${esc(O.sub)}</p><img src="${map.toDataURL('image/jpeg',.85)}"><pre>${esc(summaryText())}</pre>${sec}</body></html>`}
 function renderExports(){const e=$('#exp');e.innerHTML=`<button class="btn sm" id="cp">Copy summary</button><button class="btn sm" id="dh">Download report (.html)</button><button class="btn sm" id="dj">Data (.json)</button>`;
   $('#cp').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(summaryText());toast('Summary copied')}catch(err){toast('Copy was blocked by the browser')}});
   $('#dh').addEventListener('click',()=>save('retrace-report.html',htmlReport()));$('#dj').addEventListener('click',()=>save('retrace-report.json',JSON.stringify(reportData(),null,2)))}
 
-/* history */
+/* ================= history ================= */
 function saveHistory(){const R=S.res,O=R.O,t=draw(S.design.img,64,64*S.design.h/S.design.w);
-  const h=store.get('retrace.history',[]);h.unshift({at:R.at,name:S.design.name,n:R.items.length,sc:O.sc,title:O.title,th:t.toDataURL('image/jpeg',.6)});store.set('retrace.history',h.slice(0,24));renderHistory()}
-function renderHistory(){const h=store.get('retrace.history',[]);
-  $('#hBody').innerHTML=h.length?`<div class="hlist">${h.map(x=>`<div class="hi reveal in"><img src="${/^data:image\//.test(x.th)?x.th:''}" alt=""><div style="min-width:0"><b>${esc(x.name)}</b><span class="small muted">${esc(x.title)} · ${x.n} photo${x.n>1?'s':''}<br>${new Date(x.at).toLocaleString()}</span></div><span class="sc" style="color:${col(x.sc)}">${x.sc??'–'}</span></div>`).join('')}</div>`:'<div class="empty">No checks yet.</div>'}
-$('#clrH').addEventListener('click',()=>{store.set('retrace.history',[]);renderHistory();toast('History cleared')});
+  const h=store.get('retrace.history2',[]);h.unshift({at:R.at,name:S.design.name,n:R.items.length,ch:O.n,title:O.title,ok:!O.changedPh&&O.found>0,th:t.toDataURL('image/jpeg',.6)});store.set('retrace.history2',h.slice(0,24));renderHistory()}
+function renderHistory(){const h=store.get('retrace.history2',[]);
+  $('#hBody').innerHTML=h.length?`<div class="hlist">${h.map(x=>`<div class="hi"><img src="${/^data:image\//.test(x.th)?x.th:''}" alt=""><div style="min-width:0"><b>${esc(x.name)}</b><span class="small muted">${esc(x.title)} · ${x.n} photo${x.n>1?'s':''}<br>${new Date(x.at).toLocaleString()}</span></div><span class="sc" style="color:${x.ok?'var(--ok)':'var(--acc)'}">${+x.ch||0}</span></div>`).join('')}</div>`:'<div class="empty">No checks yet.</div>'}
+$('#clrH').addEventListener('click',()=>{store.set('retrace.history2',[]);renderHistory();toast('History cleared')});
+
+/* ================= logo marks editor ================= */
+const MK={P:null,list:[],sel:-1,k:1,drag:null};
+function openMarks(P){MK.P=P;MK.list=(P.marks||[]).map(m=>({...m}));MK.sel=-1;const c=$('#mkCv'),M=Math.min(1060/P.w,(innerHeight*.56)/P.h);c.width=Math.round(P.w*M);c.height=Math.round(P.h*M);MK.k=M;
+  $('#mkT').textContent='Mark logos: '+P.name;$('#mkDlg').showModal();drawMk();listMk()}
+function drawMk(){const c=$('#mkCv'),x=ctx(c),P=MK.P;x.drawImage(P.img,0,0,c.width,c.height);x.fillStyle='rgba(0,0,0,.25)';x.fillRect(0,0,c.width,c.height);
+  const rs=[...MK.list];if(MK.drag?.mode==='new'&&MK.drag.r)rs.push(MK.drag.r);
+  rs.forEach((m,k)=>{const X=m.x*c.width,Y=m.y*c.height,w=m.w*c.width,h=m.h*c.height;x.drawImage(P.img,m.x*P.w,m.y*P.h,m.w*P.w,m.h*P.h,X,Y,w,h);
+    x.strokeStyle=k===MK.sel?'#fff':'#ff5b3a';x.lineWidth=k===MK.sel?3:2;x.strokeRect(X+.5,Y+.5,w,h);if(k<MK.list.length){x.font='700 13px Inter,sans-serif';const nm=m.name||`Logo ${k+1}`,tw=x.measureText(nm).width+10;x.fillStyle='#ff5b3a';x.fillRect(X,Y-20<0?Y:Y-20,tw,20);x.fillStyle='#fff';x.fillText(nm,X+5,(Y-20<0?Y:Y-20)+14)}})}
+function listMk(){$('#mkList').innerHTML=MK.list.length?MK.list.map((m,k)=>`<div class="mrow${k===MK.sel?' on':''}" data-k="${k}"><input value="${esc(m.name||'')}" placeholder="Logo ${k+1}" aria-label="Name for mark ${k+1}" maxlength="40"><button class="btn sm del" aria-label="Delete mark ${k+1}">Delete</button></div>`).join(''):'<p class="small muted">No marks yet. Drag a box around each logo, sign or detail you want checked.</p>';
+  $$('#mkList .mrow').forEach(r=>{const k=+r.dataset.k;r.querySelector('input').addEventListener('input',e=>{MK.list[k].name=e.target.value;drawMk()});r.querySelector('input').addEventListener('focus',()=>{MK.sel=k;drawMk()});r.querySelector('.del').addEventListener('click',()=>{MK.list.splice(k,1);MK.sel=-1;drawMk();listMk()})})}
+{const c=$('#mkCv'),pt=e=>{const b=c.getBoundingClientRect();return[clamp((e.clientX-b.left)/b.width),clamp((e.clientY-b.top)/b.height)]};
+  c.addEventListener('pointerdown',e=>{const[x,y]=pt(e);c.setPointerCapture(e.pointerId);const hit=MK.list.findIndex(m=>x>=m.x&&x<=m.x+m.w&&y>=m.y&&y<=m.y+m.h);
+    if(hit>=0){MK.sel=hit;MK.drag={mode:'move',x,y,o:{...MK.list[hit]}}}else{MK.sel=-1;MK.drag={mode:'new',x,y,r:null}}drawMk();listMk()});
+  c.addEventListener('pointermove',e=>{const d=MK.drag;if(!d)return;const[x,y]=pt(e);
+    if(d.mode==='new')d.r={x:Math.min(x,d.x),y:Math.min(y,d.y),w:Math.abs(x-d.x),h:Math.abs(y-d.y)};
+    else{const m=MK.list[MK.sel];m.x=clamp(d.o.x+x-d.x,0,1-m.w);m.y=clamp(d.o.y+y-d.y,0,1-m.h)}drawMk()});
+  c.addEventListener('pointerup',()=>{const d=MK.drag;MK.drag=null;if(d?.mode==='new'&&d.r&&d.r.w*c.width>6&&d.r.h*c.height>6){MK.list.push({...d.r,name:''});MK.sel=MK.list.length-1;listMk();$$('#mkList input')[MK.sel]?.focus()}drawMk()});
+  c.addEventListener('keydown',e=>{if((e.key==='Delete'||e.key==='Backspace')&&MK.sel>=0){MK.list.splice(MK.sel,1);MK.sel=-1;drawMk();listMk();e.preventDefault()}})}
+$('#mkClr').addEventListener('click',()=>{MK.list=[];MK.sel=-1;drawMk();listMk()});
+$('#mkX').addEventListener('click',()=>$('#mkDlg').close());
+$('#mkGo').addEventListener('click',()=>{const P=MK.P;P.marks=MK.list.map((m,k)=>({x:m.x,y:m.y,w:m.w,h:m.h,name:(m.name||'').trim()||`Logo ${k+1}`}));$('#mkDlg').close();renderThumbs();
+  const it=S.res?.items.find(i=>i.id===P.id);if(it){rescoreItem(it);renderAll();$('#pc-'+P.id)?.scrollIntoView({behavior:'smooth'});toast('Logo checks updated')}else toast(`${P.marks.length} mark${P.marks.length===1?'':'s'} saved · press Analyse`)});
 
 /* ================= alignment editor ================= */
 const AL={P:null,r:null,k:1,op:.55,drag:null};
@@ -259,7 +266,7 @@ function openAlign(P){const D=S.design;AL.P=P;AL.r={...P.rect};AL.flip=P.flip;$(
   const c=$('#alCv'),M=Math.min(1,1060/D.w,(innerHeight*.62)/D.h);c.width=Math.round(D.w*M);c.height=Math.round(D.h*M);AL.k=M;$('#alT').textContent='Adjust placement: '+P.name;
   $('#alDlg').showModal();drawAl();c.focus()}
 function drawAl(){const c=$('#alCv'),x=ctx(c),k=AL.k,r=AL.r,P=AL.P;x.clearRect(0,0,c.width,c.height);x.drawImage(S.design.img,0,0,c.width,c.height);
-  x.globalAlpha=AL.op;const pf=AL.flip;P.flip=pf;x.drawImage(srcOf(P),r.x*k,r.y*k,r.w*k,r.h*k);x.globalAlpha=1;
+  x.globalAlpha=AL.op;if(P.flip!==AL.flip){P.flip=AL.flip;P.flipC=null}x.drawImage(srcOf(P),r.x*k,r.y*k,r.w*k,r.h*k);x.globalAlpha=1;
   x.strokeStyle='#ff5b3a';x.lineWidth=2;x.strokeRect(r.x*k,r.y*k,r.w*k,r.h*k);x.fillStyle='#ff5b3a';x.fillRect((r.x+r.w)*k-9,(r.y+r.h)*k-9,18,18);
   $('#alInfo').textContent=`x ${Math.round(r.x)} · y ${Math.round(r.y)} · ${Math.round(r.w)}×${Math.round(r.h)} px`}
 {const c=$('#alCv');const pt=e=>{const b=c.getBoundingClientRect();return[(e.clientX-b.left)/b.width*c.width/AL.k,(e.clientY-b.top)/b.height*c.height/AL.k]};
@@ -274,59 +281,51 @@ function drawAl(){const c=$('#alCv'),x=ctx(c),k=AL.k,r=AL.r,P=AL.P;x.clearRect(0
     if(h){e.preventDefault();e.stopPropagation();drawAl()}})}
 $('#alOp').addEventListener('input',e=>{AL.op=e.target.value/100;drawAl()});
 $('#alFl').addEventListener('change',e=>{AL.flip=e.target.checked;drawAl()});
-$('#alX').addEventListener('click',()=>{AL.P.flip=AL.P.rect?AL.P.flip:false;$('#alDlg').close()});
-$('#alAuto').addEventListener('click',async()=>{const b=$('#alAuto');b.disabled=true;b.textContent='Searching…';AL.P.flip=AL.flip;const r=await locate(AL.P,S.design);AL.r=r;b.disabled=false;b.textContent='Auto-detect again';drawAl();toast(`Best match ${pct(r.conf)}%`)});
-$('#alGo').addEventListener('click',async()=>{const P=AL.P;P.flip=AL.flip;P.flipC=null;
-  // score the manual placement with NCC for confidence
-  const r=AL.r,W=Math.round(Math.min(400,Math.max(64,r.w))),H=Math.max(24,Math.round(W*r.h/r.w));
-  const ga=gray(pix(draw(S.design.img,W,H,r.x,r.y,r.w,r.h)),W*H),gb=gray(pix(draw(srcOf(P),W,H)),W*H),al=pix(draw(S.design.img,W,H,r.x,r.y,r.w,r.h)),m=new Uint8Array(W*H);for(let i=0;i<W*H;i++)m[i]=al[i*4+3]>200?1:0;
+$('#alX').addEventListener('click',()=>$('#alDlg').close());
+$('#alAuto').addEventListener('click',async()=>{const b=$('#alAuto');b.disabled=true;b.textContent='Searching…';const r=await locate(AL.P,S.design);AL.r=r;b.disabled=false;b.textContent='Auto-detect again';drawAl();toast(`Best match ${pct(r.conf)}%`)});
+$('#alGo').addEventListener('click',async()=>{const P=AL.P,r=AL.r,W=Math.round(Math.min(400,Math.max(64,r.w))),H=Math.max(24,Math.round(W*r.h/r.w));
+  const da=pix(draw(S.design.img,W,H,r.x,r.y,r.w,r.h)),ga=gray(da,W*H),gb=gray(pix(draw(srcOf(P),W,H)),W*H),m=new Uint8Array(W*H);for(let i=0;i<W*H;i++)m[i]=da[i*4+3]>200?1:0;
   P.rect={...r,conf:Math.max(.43,corr(blur(ga,W,H,1),blur(gb,W,H,1),m))};P.manual=true;$('#alDlg').close();
   if(!S.res)return toast('Placement saved. Press Analyse.');
-  toast('Re-checking…');await frame();const idx=S.res.items.findIndex(i=>i.id===P.id),it=finalize(await runItem(P));if(idx>=0)S.res.items[idx]=it;else S.res.items.push(it);renderAll();$('#pc-'+P.id)?.scrollIntoView({behavior:'smooth'})});
+  toast('Re-checking…');await frame();const idx=S.res.items.findIndex(i=>i.id===P.id),it=await runItem(P);if(idx>=0)S.res.items[idx]=it;else S.res.items.push(it);renderAll();$('#pc-'+P.id)?.scrollIntoView({behavior:'smooth'})});
 
-/* ================= Claude second opinion ================= */
-async function initCaps(){try{const u=self.claude?.use;if(!u)return;
-  u('downloads').then(d=>{DL=d;if(S.res)renderAll(true)}).catch(()=>{});
-  const s=await u('sample');if(s){const lim=await s.limits?.().catch(()=>null);if(lim&&lim.images){SAMPLE=s;$('#claudeSec').classList.remove('hide');observe()}}}catch(e){}}
-async function blobOf(img,max){const k=Math.min(1,max/Math.max(img.width,img.height)),c=draw(img,img.width*k,img.height*k);return new Promise(r=>c.toBlob(r,'image/jpeg',.88))}
-$('#askC').addEventListener('click',async()=>{if(!SAMPLE)return;if(!S.res)return toast('Run an analysis first');const b=$('#askC'),out=$('#cOut');b.disabled=true;out.textContent='Thinking…';
-  try{const items=S.res.items.slice(0,4),images=[await blobOf(S.design.img,1200)];for(const it of items)images.push(await blobOf(it.P.img,800));
-    const prompt=`You are an image-forensics assistant. Image 1 is a finished design. Images 2-${images.length} are the original raw photos the designer was supposed to use, in this order: ${items.map((t,i)=>`${i+2}=${t.name}`).join(', ')}.
-A local tool measured the following (higher AI score = more of the original was replaced; texture match compares camera grain; changed area uses colour-compensated pixel difference):
-${summaryText()}
-Give a concise second opinion in plain text (no markdown headings, no tables): 1) for each photo, whether it appears to be used as-is, retouched, partly AI-filled, or re-generated by AI, citing visible clues (hands, text, repeated patterns, impossible details, smoothed textures, missing or added objects); 2) whether parts of the design look AI-generated even though they are not in any photo; 3) an overall verdict with your confidence. Be candid about uncertainty; never claim certainty you don't have. Under 300 words.`;
-    const r=await SAMPLE(prompt,{images,modelTier:'default',onText:({text})=>{out.textContent=text}});out.textContent=r.text}
-  catch(e){out.textContent=e?.code==='rate_limited'?'Claude is busy right now. Try again in a minute.':e?.code==='not_granted'?'Permission was not granted.':'Could not get a second opinion: '+(e?.message||e?.code)}
-  finally{b.disabled=false}});
-
+/* ================= sample set ================= */
 async function demo(){const b=$('#demo');b.disabled=true;b.textContent='Generating…';await frame();
-  const L=mkLand(),C=mkCity(),F=mkFlower(),D=cv(1400,1800),x=ctx(D);
-  x.fillStyle='#ece5d8';x.fillRect(0,0,1400,1800);x.fillStyle='#1b1b1d';x.font='800 120px Syne,sans-serif';x.fillText('Late light',100,180);x.font='500 34px Inter,sans-serif';x.fillStyle='#55524c';x.fillText('A photo series · Autumn issue',104,230);
-  // 1 authentic with grading
-  x.filter='saturate(1.25) contrast(1.08) brightness(1.04)';x.drawImage(L,100,260,1200,800);x.filter='none';
-  // 2 local AI-style fill: object added + building removed
-  const c2=cv(900,1200),y=ctx(c2);y.drawImage(C,0,0);const mg=y.createRadialGradient(610,300,10,610,300,95);mg.addColorStop(0,'#fff8e6');mg.addColorStop(.7,'#f2e2b8');mg.addColorStop(1,'rgba(242,226,184,0)');y.fillStyle=mg;y.beginPath();y.arc(610,300,95,0,7);y.fill();
-  const pg=y.createLinearGradient(0,620,0,1110);pg.addColorStop(0,'#5a3456');pg.addColorStop(1,'#cf7047');y.fillStyle=pg;y.filter='blur(6px)';y.fillRect(140,640,200,470);y.filter='none';
-  x.drawImage(c2,100,1100,480,640);
-  // 3 regenerated: blurred, warped, new grain
-  const c3=cv(1000,1000),z=ctx(c3);z.filter='blur(2.2px)';for(let s=0;s<1000;s+=4)z.drawImage(F,0,s,1000,4,Math.sin(s*.03)*3,s+Math.sin(s*.011)*2,1000,4);z.filter='none';grain(c3,9,999);
-  x.drawImage(c3,640,1100,660,660);
-  x.fillStyle='#1b1b1d';x.font='600 26px Inter,sans-serif';x.fillText('retrace sample · generated in your browser',100,1780);
+  const L=mkLand(),SH=mkShop(),CN=mkCan(),D=cv(1400,1900),x=ctx(D);
+  x.fillStyle='#efe9df';x.fillRect(0,0,1400,1900);x.fillStyle='#1b1b1d';x.font='800 110px Syne,sans-serif';x.fillText('Weekend Market',90,170);x.font='500 32px Inter,sans-serif';x.fillStyle='#55524c';x.fillText('Coffee · Drinks · Fresh air · every Saturday',94,222);
+  // 1 shop: warm filter + vignette, sign logo painted out
+  const s1=cv(1200,900),y=ctx(s1);y.filter='sepia(.35) saturate(1.4) contrast(1.12) brightness(1.05)';y.drawImage(SH,0,0);y.filter='none';
+  y.fillStyle=(()=>{const d=y.getImageData(370,130,4,4).data;return`rgb(${d[0]},${d[1]},${d[2]})`})();y.beginPath();y.arc(290,195,66,0,7);y.fill();grain(s1,5,301);
+  const vg=y.createRadialGradient(600,450,250,600,450,760);vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(20,8,0,.55)');y.fillStyle=vg;y.fillRect(0,0,1200,900);
+  x.drawImage(s1,90,260,1220,915);
+  // 2 can: cool filter + slight blur; logo text changed, badge recoloured, sticker added
+  const s2=cv(1000,1100),z=ctx(s2);z.filter='hue-rotate(-8deg) saturate(.85) contrast(1.15) blur(.6px)';z.drawImage(CN,0,0);z.filter='none';
+  const bgc=(()=>{const d=z.getImageData(470,445,6,6).data;return`rgb(${d[0]},${d[1]},${d[2]})`})();z.fillStyle=bgc;z.fillRect(340,425,320,110);z.fillStyle='#f4f1ec';z.font='900 120px Syne,Arial,sans-serif';z.textAlign='center';z.fillText('KOLA',500,520);
+  z.fillStyle='#14a44d';z.beginPath();z.arc(625,700,52,0,7);z.fill();z.fillStyle='#fff';z.font='800 30px Inter,Arial';z.fillText('ZERO',625,711);
+  z.fillStyle='#ffd166';z.beginPath();z.moveTo(800,250);for(let k=1;k<24;k++){const a=k/24*Math.PI*2,rr=k%2?62:80;z.lineTo(800+Math.sin(a)*rr,330-Math.cos(a)*rr)}z.fill();z.fillStyle='#1b1b1d';z.font='800 30px Inter,Arial';z.fillText('NEW',800,341);z.textAlign='start';
+  x.drawImage(s2,90,1210,560,616);
+  // 3 landscape: heavy filter only, no content change
+  x.filter='saturate(1.6) contrast(1.25) brightness(.92) sepia(.15)';x.drawImage(L,690,1210,620,413);x.filter='none';
+  x.fillStyle='#1b1b1d';x.font='700 44px Syne,sans-serif';x.fillText('Saturdays 8–14',690,1700);x.font='500 26px Inter,sans-serif';x.fillStyle='#55524c';x.fillText('retrace sample · generated in your browser',690,1750);
   const toFile=(c,n,q)=>new Promise(r=>c.toBlob(bl=>r(new File([bl],n,{type:'image/jpeg'})),'image/jpeg',q));
   S.photos=[];S.res=null;
-  for(const[c,n]of[[L,'lake-sunset.jpg'],[C,'city-night.jpg'],[F,'garden-bloom.jpg']])S.photos.push(await loadAsset(await toFile(c,n,.93)));
-  S.design=await loadAsset(await toFile(D,'poster-design.jpg',.9));renderThumbs();renderDesign();b.disabled=false;b.textContent='Load sample set';await analyse()}
+  const ph=[[SH,'shop-front.jpg',[{x:228/1200,y:133/900,w:124/1200,h:124/900,name:'Sign logo'},{x:570/1200,y:315/900,w:60/1200,h:60/900,name:'Awning logo'}]],
+    [CN,'drink-can.jpg',[{x:330/1000,y:420/1100,w:340/1000,h:120/1100,name:'KORA wordmark'},{x:570/1000,y:645/1100,w:110/1000,h:110/1100,name:'ZERO badge'}]],[L,'lake.jpg',[]]];
+  for(const[c,n,mk]of ph){const p=await loadAsset(await toFile(c,n,.93));p.marks=mk;S.photos.push(p)}
+  S.design=await loadAsset(await toFile(D,'market-poster.jpg',.86));renderThumbs();renderDesign();b.disabled=false;b.textContent='Load sample set';await analyse()}
 $('#demo').addEventListener('click',demo);
 $('#go').addEventListener('click',analyse);
 
-/* keyboard */
+/* ================= keyboard ================= */
 $('#kbBtn').addEventListener('click',()=>$('#kbDlg').showModal());$('#kbX').addEventListener('click',()=>$('#kbDlg').close());
-addEventListener('keydown',e=>{if(e.target.closest('input,select,textarea,dialog')||e.metaKey||e.ctrlKey||e.altKey)return;const k=e.key.toLowerCase();
+addEventListener('keydown',e=>{if(document.body.dataset.view==='tools'||e.target.closest('input,select,textarea,dialog')||e.metaKey||e.ctrlKey||e.altKey)return;const k=e.key.toLowerCase();
   if(k==='a')analyse();else if(k==='s')demo();else if(k==='?')$('#kbDlg').showModal();
-  else if(k==='l'){LOUPE=!LOUPE;toast(LOUPE?'Loupe on':'Loupe off')}
-  else if(/^[0-9]$/.test(k)&&S.lastCard?.setMode){const i=(+k+9)%10;if(MODES[i])S.lastCard.setMode(MODES[i][0])}
+  else if(k==='l'){LOUPE=!LOUPE;$$('.lp').forEach(b=>b.classList.toggle('pri',LOUPE));toast(LOUPE?'Loupe on':'Loupe off')}
+  else if(/^[1-9]$/.test(k)&&S.lastCard?.setMode){const m=MODES[+k-1];if(m)S.lastCard.setMode(m[0])}
   else if(k==='b'&&S.lastCard?.setMode)S.lastCard.setMode(S.lastCard.V.mode==='blink'?'heat':'blink')});
 
+/* ================= start ================= */
+async function initCaps(){try{const u=self.claude?.use;if(!u)return;u('downloads').then(d=>{DL=d}).catch(()=>{})}catch(e){}}
 renderHistory();observe();initCaps();
-// open mid-use: generate the sample set on first load
 setTimeout(()=>{if(!S.design&&!S.photos.length)demo()},900);
+export { analyse, demo, S };

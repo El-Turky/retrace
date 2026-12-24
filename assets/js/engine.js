@@ -4,7 +4,7 @@ import { $, $$, clamp, RM, frame, esc, pct, fmtB, store, mulberry, toast, cv, ct
 /* ================= state ================= */
 const S={photos:[],design:null,res:null,lastCard:null,zone:'P',busy:false};
 const set0=store.get('retrace.settings',{});
-const ST=Object.assign({sens:55,prec:'balanced',colr:true,mirr:true},set0);
+const ST=Object.assign({sens:55,prec:'balanced',recol:true,mirr:true},set0);delete ST.colr;
 /* ================= loading ================= */
 async function loadAsset(file){
   const bytes=new Uint8Array(await file.arrayBuffer());
@@ -19,7 +19,7 @@ function srcOf(P){if(!P.flip)return P.img;if(!P.flipC){const c=cv(P.w,P.h),x=ctx
 function pickPts(g,w,h,K,seed){const c=[],st=Math.max(1,Math.floor(Math.sqrt(w*h/(K*3))));
   for(let y=1;y<h-1;y+=st)for(let x=1;x<w-1;x+=st){const i=y*w+x,gx=g[i+1]-g[i-1],gy=g[i+w]-g[i-w];c.push([x,y,gx*gx+gy*gy])}
   const r=mulberry(seed),strong=c.slice().sort((a,b)=>b[2]-a[2]).slice(0,Math.max(1,c.length*.3|0)),out=[];
-  for(let k=0;k<K;k++){const s=k<K*.6?strong:c,p=s[Math.floor(r()*s.length)];out.push([(p[0]+.5)/w,(p[1]+.5)/h])}return out}
+  for(let k=0;k<K;k++){const s=k<K*.6?strong:c,p=s[Math.floor(r()*s.length)];out.push([(p[0]+.5)/w,(p[1]+.5)/h])}const m=self.INNER??.12;return m?out.map(([x,y])=>[m+x*(1-2*m),m+y*(1-2*m)]):out}
 function makeEval(D,dw,dh,Dg,P,pts){
   // robust sparse correlation: points are split into a 3×3 grid, correlation is computed per cell and the worst cells are dropped,
   // so a local edit (an added object, a removed building) can't hide the true position
@@ -27,16 +27,23 @@ function makeEval(D,dw,dh,Dg,P,pts){
   const sd=new Float64Array(NC),sd2=new Float64Array(NC),st=new Float64Array(NC),cn=new Float64Array(NC),vals=new Float64Array(NC);
   for(let i=0;i<K;i++)cn[cell[i]]++;
   function tmpl(tw,th){const k=tw+'x'+th;if(cache.has(k))return cache.get(k);
-    const c=draw(src,tw,th),g=blur(gray(pix(c),tw*th),tw,th,1),t=new Float32Array(K),off=new Int32Array(K),m=new Float64Array(NC),ts=new Float64Array(NC);
-    for(let i=0;i<K;i++){const x=Math.min(tw-1,pts[i][0]*tw|0),y=Math.min(th-1,pts[i][1]*th|0);t[i]=g[y*tw+x];off[i]=y*dw+x;m[cell[i]]+=t[i]}
+    const c=draw(src,tw,th),g=blur(gray(pix(c),tw*th),tw,th,1),t=new Float32Array(K),off=new Int32Array(K),px=new Int32Array(K),py=new Int32Array(K),m=new Float64Array(NC),ts=new Float64Array(NC);
+    for(let i=0;i<K;i++){const x=Math.min(tw-1,pts[i][0]*tw|0),y=Math.min(th-1,pts[i][1]*th|0);px[i]=x;py[i]=y;t[i]=g[y*tw+x];off[i]=y*dw+x;m[cell[i]]+=t[i]}
     for(let c2=0;c2<NC;c2++)m[c2]/=cn[c2]||1;for(let i=0;i<K;i++){t[i]-=m[cell[i]];ts[cell[i]]+=t[i]*t[i]}
     let tot=0;for(let c2=0;c2<NC;c2++){ts[c2]=Math.sqrt(ts[c2]);tot+=ts[c2]}
-    const o={t,off,ts,ok:Uint8Array.from(ts,v=>v>tot/NC*.15&&v>4?1:0)};if(cache.size>400)cache.clear();cache.set(k,o);return o}
-  function at(o,x,y){const b=y*dw+x,t=o.t,off=o.off;sd.fill(0);sd2.fill(0);st.fill(0);
-    for(let i=0;i<K;i++){const d=Dg[b+off[i]],c2=cell[i];sd[c2]+=d;sd2[c2]+=d*d;st[c2]+=t[i]*d}
-    let nv=0;for(let c2=0;c2<NC;c2++){if(!o.ok[c2])continue;const v=sd2[c2]-sd[c2]*sd[c2]/cn[c2];vals[nv++]=v>1e-6?st[c2]/(o.ts[c2]*Math.sqrt(v)):0}
-    if(!nv)return 0;const a=vals.subarray(0,nv).sort(),drop=nv>=6?2:nv>=4?1:0;let s=0;for(let i=drop;i<nv;i++)s+=a[i];return s/(nv-drop)}
-  function score(x,y,w,h){const tw=Math.round(w),th=Math.round(h),X=Math.round(x),Y=Math.round(y);if(tw<6||th<6||X<0||Y<0||X+tw>dw||Y+th>dh)return-2;return at(tmpl(tw,th),X,Y)}
+    const o={t,off,px,py,tw,th,ts,ok:Uint8Array.from(ts,v=>v>tot/NC*.15&&v>4?1:0)};if(cache.size>400)cache.clear();cache.set(k,o);return o}
+  const cnt=new Float64Array(NC),st2=new Float64Array(NC),stt=new Float64Array(NC);
+  function at(o,x,y){const t=o.t;sd.fill(0);sd2.fill(0);st.fill(0);
+    if(x>=0&&y>=0&&x+o.tw<=dw&&y+o.th<=dh){const b=y*dw+x,off=o.off;for(let i=0;i<K;i++){const d=Dg[b+off[i]],c2=cell[i];sd[c2]+=d;sd2[c2]+=d*d;st[c2]+=t[i]*d}
+      let nv=0;for(let c2=0;c2<NC;c2++){if(!o.ok[c2])continue;const v=sd2[c2]-sd[c2]*sd[c2]/cn[c2];vals[nv++]=v>1e-6?st[c2]/(o.ts[c2]*Math.sqrt(v)):0}
+      if(!nv)return 0;const a=vals.subarray(0,nv).sort(),drop=nv>=6?Math.max(2,Math.floor(nv*(self.DROPF??.3))):nv>=4?1:0;let s=0;for(let i=drop;i<nv;i++)s+=a[i];return s/(nv-drop)}
+    // partly outside the design: use only the points that land inside, per cell, re-centred
+    cnt.fill(0);st2.fill(0);stt.fill(0);let inside=0;
+    for(let i=0;i<K;i++){const X=x+o.px[i],Y=y+o.py[i];if(X<0||Y<0||X>=dw||Y>=dh)continue;const d=Dg[Y*dw+X],c2=cell[i],tv=t[i];inside++;cnt[c2]++;sd[c2]+=d;sd2[c2]+=d*d;st[c2]+=tv*d;st2[c2]+=tv;stt[c2]+=tv*tv}
+    if(inside<K*.55)return -1;const pen=.12*(1-inside/K)+.02;
+    let nv=0;for(let c2=0;c2<NC;c2++){const k=cnt[c2];if(k<cn[c2]*.6||!o.ok[c2])continue;const vd=sd2[c2]-sd[c2]*sd[c2]/k,vt=stt[c2]-st2[c2]*st2[c2]/k,cov=st[c2]-st2[c2]*sd[c2]/k;vals[nv++]=vd>1e-6&&vt>1e-6?cov/Math.sqrt(vd*vt):0}
+    if(!nv)return -1;{const a=vals.subarray(0,nv).sort(),drop=nv>=6?Math.max(2,Math.floor(nv*(self.DROPF??.3))):nv>=4?1:0;let s=0;for(let i=drop;i<nv;i++)s+=a[i];return s/(nv-drop)-pen}}
+  function score(x,y,w,h,off){const sp=.06*Math.max(0,1-w/(dw*.22));const tw=Math.round(w),th=Math.round(h),X=Math.round(x),Y=Math.round(y);if(!off&&(X<0||Y<0||X+tw>dw||Y+th>dh))return-2;if(tw<6||th<6||X<-tw*.45||Y<-th*.45||X+tw>dw+tw*.45||Y+th>dh+th*.45)return-2;return at(tmpl(tw,th),X,Y)-sp}
   return{tmpl,at,score}}
 async function locate(P,D,prog){
   // coarse
@@ -46,11 +53,17 @@ async function locate(P,D,prog){
   const pts=pickPts(blur(gray(pix(draw(srcOf(P),pw,ph)),pw*ph),pw,ph,1),pw,ph,360,11);
   const E=makeEval(D,dw,dh,Dg,P,pts),asp=P.h/P.w;
   const maxW=Math.min(dw,dh/asp),minW=Math.max(12,Math.min(maxW*.9,dw*.07)),N=34,ratio=Math.pow(maxW/minW,1/(N-1));
-  const cands=[];
-  for(let s=0;s<N;s++){const tw=Math.round(minW*Math.pow(ratio,s)),th=Math.round(tw*asp);if(th<8||tw>dw||th>dh)continue;
+  const widths=[];for(let s=0;s<N;s++)widths.push(Math.round(minW*Math.pow(ratio,s)));for(const f of[1.08,1.17,1.26,1.35])widths.push(Math.round(maxW*f));
+  const cands=[],offc=[];
+  for(let s=0;s<widths.length;s++){const tw=widths[s],th=Math.round(tw*asp);if(th<8)continue;
     const o=E.tmpl(tw,th),stp=tw>70?2:1;let best=-2,bx=0,by=0;
     for(let y=0;y<=dh-th;y+=stp)for(let x=0;x<=dw-tw;x+=stp){const v=E.at(o,x,y);if(v>best){best=v;bx=x;by=y}}
-    cands.push({x:bx,y:by,w:tw,h:th,s:best});if(s%3===0){prog&&prog(s/N*.6);await frame()}}
+    if(best>-2&&th<=dh&&tw<=dw)cands.push({x:bx,y:by,w:tw,h:th,s:best});
+    {let ob=-2,ox=0,oy=0;const ex=Math.round(tw*.3),ey=Math.round(th*.3),s2=Math.max(2,stp*2);for(let y=-ey;y<=dh-th+ey;y+=s2)for(let x=-ex;x<=dw-tw+ex;x+=s2){if(x>=0&&y>=0&&x<=dw-tw&&y<=dh-th)continue;const v=E.at(o,x,y);if(v>ob){ob=v;ox=x;oy=y}}
+     if(ob>-1)offc.push({x:ox,y:oy,w:tw,h:th,s:ob-.04,off:1})}
+    if(s%3===0){prog&&prog(s/widths.length*.6);await frame()}}
+  // a photo that bleeds off the design's edges is only considered when no in-bounds placement fits well
+  {const inBest=cands.reduce((m,c)=>Math.max(m,c.s),-2);if(!self.NOOFF)for(const c of offc.sort((a,b)=>b.s-a.s).slice(0,4))if(c.s>inBest-.08)cands.push(c)}
   cands.sort((a,b)=>b.s-a.s);
   // fine
   const fs=Math.min(1,720/Math.max(D.w,D.h)),fw=Math.max(8,Math.round(D.w*fs)),fh=Math.max(8,Math.round(D.h*fs));
@@ -60,26 +73,27 @@ async function locate(P,D,prog){
   const F=makeEval(D,fw,fh,Fg,P,pts2),k=fw/dw;
   let top=null;
   // verify every scale's best at fine resolution (with a small local search), keep the strongest few
-  const ver=[];for(const c of cands){let best=null;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const r={x:(c.x+dx*.5)*k,y:(c.y+dy*.5)*k,w:c.w*k,h:c.w*k*asp},v=F.score(r.x,r.y,r.w,r.h);if(!best||v>best.v)best={r,v}}ver.push(best)}
+  const ver=[];for(const c of cands){let best=null;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const r={x:(c.x+dx*.5)*k,y:(c.y+dy*.5)*k,w:c.w*k,h:c.w*k*asp},v=F.score(r.x,r.y,r.w,r.h,1);if(!best||v>best.v)best={r,v,off:c.off}}ver.push(best)}
   ver.sort((a,b)=>b.v-a.v);await frame();
-  for(const cc of ver.slice(0,4)){let r=cc.r,b=cc.v;
+  for(const cc of ver.slice(0,6)){let r=cc.r,b=cc.v-Math.abs(cc.r.h/cc.r.w/asp-1)*.8;const off=cc.off;
     for(const st of[6,3,2,1,.5]){let imp=true,guard=0;while(imp&&guard++<12){imp=false;
       const sw=Math.max(1,r.w*st*.004);
       for(const d of[[st,0,0,0],[-st,0,0,0],[0,st,0,0],[0,-st,0,0],[0,0,sw,sw*asp],[0,0,-sw,-sw*asp],[-st,-st*asp,2*st,2*st*asp],[st,st*asp,-2*st,-2*st*asp],[0,0,sw,0],[0,0,-sw,0],[0,0,0,sw],[0,0,0,-sw]]){
-        const n={x:r.x+d[0],y:r.y+d[1],w:r.w+d[2],h:r.h+d[3]};if(Math.abs(n.h/n.w/asp-1)>.06)continue;const v=F.score(n.x,n.y,n.w,n.h);if(v>b+1e-4){b=v;r=n;imp=true}}}}
+        const n={x:r.x+d[0],y:r.y+d[1],w:r.w+d[2],h:r.h+d[3]};const ad=Math.abs(n.h/n.w/asp-1);if(ad>.06)continue;const v=F.score(n.x,n.y,n.w,n.h,1)-ad*.8;if(v>b+1e-4){b=v;r=n;imp=true}}}}
     if(!top||b>top.s)top={...r,s:b};await frame()}
   prog&&prog(.9);
   return{x:top.x/fs,y:top.y/fs,w:top.w/fs,h:top.h/fs,conf:top.s}}
 
 /* sub-pixel polish at comparison resolution */
 function polish(P,D,rect,W,H){
-  const B=blur(gray(pix(draw(srcOf(P),W,H)),W*H),W,H,1),idx=[];for(let y=2;y<H-2;y+=3)for(let x=2;x<W-2;x+=3)idx.push(y*W+x);
+  const B=blur(gray(pix(draw(srcOf(P),W,H)),W*H),W,H,1),idx=[],mx=Math.round(W*.12),my=Math.round(H*.12);for(let y=Math.max(2,my);y<H-Math.max(2,my);y+=3)for(let x=Math.max(2,mx);x<W-Math.max(2,mx);x+=3)idx.push(y*W+x);
   const bv=Float32Array.from(idx,i=>B[i]);
   const sc=r=>{const a=pix(draw(D.img,W,H,r.x,r.y,r.w,r.h)),g=new Float32Array(W*H);for(let i=0;i<W*H;i++)g[i]=.299*a[i*4]+.587*a[i*4+1]+.114*a[i*4+2];
     const gb=blur(g,W,H,1),av=Float32Array.from(idx,i=>gb[i]),m=Uint8Array.from(idx,i=>a[i*4+3]>200?1:0);return corr(av,bv,m)};
-  let r={...rect},b=sc(r);const px=rect.w/W;
+  const asp0=H/W,sc0=sc,scA=r=>sc0(r)-Math.abs(r.h/r.w/asp0-1)*.8;
+  let r={...rect},b=scA(r);const px=rect.w/W;
   for(const st of[1,.5,.25]){let imp=true,g=0;while(imp&&g++<10){imp=false;const d=st*px;
-    for(const m of[[d,0,0,0],[-d,0,0,0],[0,d,0,0],[0,-d,0,0],[-d/2,-d/2*r.h/r.w,d,d*r.h/r.w],[d/2,d/2*r.h/r.w,-d,-d*r.h/r.w],[0,0,d,0],[0,0,-d,0],[0,0,0,d],[0,0,0,-d]]){const n={x:r.x+m[0],y:r.y+m[1],w:r.w+m[2],h:r.h+m[3]},v=sc(n);if(v>b+1e-5){b=v;r=n;imp=true}}}}
+    for(const m of[[d,0,0,0],[-d,0,0,0],[0,d,0,0],[0,-d,0,0],[-d/2,-d/2*r.h/r.w,d,d*r.h/r.w],[d/2,d/2*r.h/r.w,-d,-d*r.h/r.w],[0,0,d,0],[0,0,-d,0],[0,0,0,d],[0,0,0,-d]]){const n={x:r.x+m[0],y:r.y+m[1],w:r.w+m[2],h:r.h+m[3]},v=scA(n);if(v>b+1e-5){b=v;r=n;imp=true}}}}
   return{...rect,...r,pc:b}}
 
 /* ================= compare ================= */
@@ -91,87 +105,144 @@ function histMatch(a,b,mask,n){const out=new Uint8ClampedArray(n*4);
   for(let i=0;i<n;i++)out[i*4+3]=255;return out}
 function phash(c){const N=32,g=grayCanvas(c,N),co=[];for(let v=0;v<8;v++)for(let u=0;u<8;u++){let s=0;for(let y=0;y<N;y++)for(let x=0;x<N;x++)s+=g[y*N+x]*Math.cos((2*x+1)*u*Math.PI/64)*Math.cos((2*y+1)*v*Math.PI/64);co.push(s)}
   const ac=co.slice(1),md=ac.slice().sort((a,b)=>a-b)[31];return ac.map(v=>v>md?1:0)}
+/* ---------- filter-proof comparison ----------
+   1. robust colour transform (white balance, saturation, LUTs, contrast) fitted while ignoring outliers
+   2. per-channel tone-curve match (curves, fades)
+   3. smooth spatial correction (vignettes, gradients, light leaks)
+   what's left after that is content: shapes that were removed, changed, added or locally recoloured */
+function solveN(M,v){const N=v.length,a=M.map((r,i)=>[...r,v[i]]);for(let c=0;c<N;c++){let p=c;for(let r=c+1;r<N;r++)if(Math.abs(a[r][c])>Math.abs(a[p][c]))p=r;[a[c],a[p]]=[a[p],a[c]];const d=a[c][c]||1e-9;for(let r=0;r<N;r++){if(r===c)continue;const f=a[r][c]/d;for(let k=c;k<=N;k++)a[r][k]-=f*a[c][k]}}return a.map((r,i)=>r[N]/(r[i]||1e-9))}
+// colour model: each design channel = smooth function of the photo's r,g,b (linear mix + curves), fitted while ignoring outliers (the edits)
+const feat=(r,g,b)=>{r/=255;g/=255;b/=255;return[r,g,b,r*r,g*g,b*b,r*r*r,g*g*g,b*b*b,1]};
+function colourFit(a,b,mask,n){
+  // fit with and without the cross-channel penalty; a filter that really mixes channels (black & white, sepia, channel mixer)
+  // fits much better without it, a single recoloured logo doesn't
+  const r1=fitModel(a,b,mask,n,self.XLAM??.03),r0=fitModel(a,b,mask,n,0);const B=r1.med>r0.med*1.35+2?r0.B:r1.B,K=10;
+  // apply through a cached 33³ lookup with trilinear interpolation (fast for big images)
+  const G=33,lut=new Float32Array(G*G*G*3);for(let x=0;x<G;x++)for(let y=0;y<G;y++)for(let z=0;z<G;z++){const f=feat(x*255/32,y*255/32,z*255/32),o=((x*G+y)*G+z)*3;for(let ch=0;ch<3;ch++){let v=0;for(let q=0;q<K;q++)v+=B[ch][q]*f[q];lut[o+ch]=v}}
+  const out=new Uint8ClampedArray(n*4);
+  for(let i=0;i<n;i++){const fr=b[i*4]/255*32,fg=b[i*4+1]/255*32,fb=b[i*4+2]/255*32,x=Math.min(31,fr|0),y=Math.min(31,fg|0),z=Math.min(31,fb|0),dx=fr-x,dy=fg-y,dz=fb-z;
+    for(let ch=0;ch<3;ch++){const L=(X,Y,Z)=>lut[((X*G+Y)*G+Z)*3+ch];
+      const c00=L(x,y,z)*(1-dx)+L(x+1,y,z)*dx,c01=L(x,y,z+1)*(1-dx)+L(x+1,y,z+1)*dx,c10=L(x,y+1,z)*(1-dx)+L(x+1,y+1,z)*dx,c11=L(x,y+1,z+1)*(1-dx)+L(x+1,y+1,z+1)*dx;
+      out[i*4+ch]=(c00*(1-dy)+c10*dy)*(1-dz)+(c01*(1-dy)+c11*dy)*dz}out[i*4+3]=255}
+  return out}
+function fitModel(a,b,mask,n,lamF){
+  const st=Math.max(1,Math.floor(n/30000)),idx=[];for(let i=0;i<n;i+=st)if(mask[i])idx.push(i);
+  const F=idx.map(i=>feat(b[i*4],b[i*4+1],b[i*4+2])),K=F[0]?.length||10;let keep=idx.map((_,k)=>k),B=null,med=0;
+  for(let it=0;it<5;it++){const M=Array.from({length:K},()=>new Float64Array(K)),V=[0,1,2].map(()=>new Float64Array(K));
+    for(const k of keep){const f=F[k],i=idx[k];for(let r=0;r<K;r++){const fr=f[r];for(let q=0;q<K;q++)M[r][q]+=fr*f[q];for(let ch=0;ch<3;ch++)V[ch][r]+=fr*a[i*4+ch]}}
+    for(let r=0;r<K;r++)M[r][r]+=1e-4*keep.length;
+    // cross-channel terms (blue feeding green, …) need support from the whole photo: a ridge penalty stops one small
+    // uniquely coloured logo from teaching the model "blue becomes green"; real filters (black & white, sepia) still fit
+    const lam=lamF*keep.length;
+    B=[0,1,2].map(ch=>{const Mc=M.map(r=>[...r]);for(let r=0;r<9;r++)if(r%3!==ch)Mc[r][r]+=lam*(r<3?1:.5);return solveN(Mc,[...V[ch]])});
+    const res=idx.map((i,k)=>{const f=F[k];let e=0;for(let ch=0;ch<3;ch++){let y=0;for(let q=0;q<K;q++)y+=B[ch][q]*f[q];e+=Math.abs(y-a[i*4+ch])}return e});
+    med=res.slice().sort((x,y)=>x-y)[res.length>>1]||1;const lim=Math.max(20,med*2.5);const nk=[];res.forEach((e,k)=>{if(e<lim)nk.push(k)});if(nk.length<80)break;keep=nk}
+  return{B,med}}
 async function compare(P,D,rect){
-  const maxR={fast:340,balanced:540,precise:860}[ST.prec];
+  const maxR={fast:380,balanced:620,precise:960}[ST.prec];
   const W=Math.round(Math.min(maxR,Math.max(64,rect.w))),H=Math.max(24,Math.round(W*rect.h/rect.w));
   rect=polish(P,D,rect,W,H);await frame();
   const cA=draw(D.img,W,H,rect.x,rect.y,rect.w,rect.h),cB=draw(srcOf(P),W,H),n=W*H,a=pix(cA),b=pix(cB);
-  const mask=new Uint8Array(n);let mc=0;for(let i=0;i<n;i++)if(a[i*4+3]>200){mask[i]=1;mc++}
-  const bn=ST.colr?histMatch(a,b,mask,n):Uint8ClampedArray.from(b);
-  // colour shift (raw)
-  let shift=0;for(let ch=0;ch<3;ch++){let ma=0,mb=0,va=0,vb=0;for(let i=0;i<n;i++)if(mask[i]){ma+=a[i*4+ch];mb+=b[i*4+ch]}ma/=mc;mb/=mc;
-    for(let i=0;i<n;i++)if(mask[i]){va+=(a[i*4+ch]-ma)**2;vb+=(b[i*4+ch]-mb)**2}shift+=Math.abs(ma-mb)/255+Math.abs(Math.log((Math.sqrt(va)+1)/(Math.sqrt(vb)+1)))*.5}
-  shift/=3;
-  const gA=gray(a,n),gB=gray(bn,n);
-  // per-channel blurred diff
-  const diff=new Float32Array(n);
-  for(let ch=0;ch<3;ch++){const ca=new Float32Array(n),cb=new Float32Array(n);for(let i=0;i<n;i++){ca[i]=a[i*4+ch];cb[i]=bn[i*4+ch]}
-    const ba=blur(ca,W,H,1),bb=blur(cb,W,H,1);for(let i=0;i<n;i++){const d=Math.abs(ba[i]-bb[i])/255;if(d>diff[i])diff[i]=d}}
-  const dif=blur(diff,W,H,2);await frame();
-  // SSIM
-  const r=3,m1=blur(gA,W,H,r),m2=blur(gB,W,H,r),s11=blur(mul(gA,gA),W,H,r),s22=blur(mul(gB,gB),W,H,r),s12=blur(mul(gA,gB),W,H,r);
-  const C1=6.5025,C2=58.5225,ss=new Float32Array(n);let ssm=0;
-  for(let i=0;i<n;i++){const u1=m1[i],u2=m2[i],v1=Math.max(0,s11[i]-u1*u1),v2=Math.max(0,s22[i]-u2*u2),cv_=s12[i]-u1*u2;ss[i]=((2*u1*u2+C1)*(2*cv_+C2))/((u1*u1+u2*u2+C1)*(v1+v2+C2));if(mask[i])ssm+=ss[i]}
-  ssm/=mc;
-  // texture / grain
-  const bA1=blur(gA,W,H,1),bB1=blur(gB,W,H,1),bA4=blur(gA,W,H,4),bB4=blur(gB,W,H,4);
-  const midA=sub(bA1,bA4),midB=sub(bB1,bB4),fineA=sub(gA,bA1),fineB=sub(gB,bB1);
-  const lr=6,lab=blur(mul(midA,midB),W,H,lr),laa=blur(mul(midA,midA),W,H,lr),lbb=blur(mul(midB,midB),W,H,lr);
-  const lc=new Float32Array(n),tex=new Uint8Array(n);let texN=0;
-  for(let i=0;i<n;i++){lc[i]=laa[i]>1e-6&&lbb[i]>1e-6?lab[i]/Math.sqrt(laa[i]*lbb[i]):0;if(mask[i]&&laa[i]>2.5&&lbb[i]>2.5){tex[i]=1;texN++}}
-  const eA=sobel(bA1,W,H),eB=sobel(bB1,W,H);await frame();
-  const hA=phash(cA),pB=cv(W,H);ctx(pB).putImageData(new ImageData(bn,W,H),0,0);const hB=phash(pB);
-  let ham=0;for(let i=0;i<63;i++)ham+=hA[i]!==hB[i];
-  // spectrum
-  const N=128,pA=power2(grayCanvas(cA,N),N),pBp=power2(grayCanvas(pB,N),N),rA=radial(pA,N,48),rB=radial(pBp,N,48);
-  const hf=arr=>arr.slice(24).reduce((s,v)=>s+v,0)/arr.slice(4,24).reduce((s,v)=>s+v,1e-9);
-  const detail=hf(rA)/(hf(rB)||1);
-  return{W,H,rect,mask,mc,a,bn,b,cB,gA,gB,dif,ss,ssm,midA,midB,fineA,fineB,lc,tex,texN,eA,eB,ham,rA,rB,detail,shift,
-    midCorr:corr(midA,midB,mask),fineCorr:corr(fineA,fineB,mask),edgeCorr:corr(eA,eB,mask)}}
+  const mask0=new Uint8Array(n);for(let i=0;i<n;i++)if(a[i*4+3]>200)mask0[i]=1;
+  // stay clear of the photo's edges, where resampling and the design's own frame create false differences
+  const mg=Math.max(3,Math.round(Math.min(W,H)*.012)),er=blur(Float32Array.from(mask0),W,H,mg),mask=new Uint8Array(n);let mc=0;
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;if(x>=mg&&y>=mg&&x<W-mg&&y<H-mg&&er[i]>.999){mask[i]=1;mc++}}
+  let raw=0;for(let i=0;i<n;i++)if(mask[i])raw+=Math.abs(a[i*4]-b[i*4])+Math.abs(a[i*4+1]-b[i*4+1])+Math.abs(a[i*4+2]-b[i*4+2]);const shift=raw/(mc*3*255);
+  const bm=colourFit(a,b,mask,n);await frame();
+  // local colour correction: a smooth gain and offset per channel, learnt only from pixels that already agree,
+  // so vignettes, gradients and uneven lighting cancel out while the edited areas can't teach the correction anything
+  const rad=Math.max(8,Math.round(Math.max(W,H)/9)),wt=new Float32Array(n),bf=new Uint8ClampedArray(n*4);
+  {const e=new Float32Array(n);for(let i=0;i<n;i++){let q=0;for(let ch=0;ch<3;ch++)q+=Math.abs(a[i*4+ch]-bm[i*4+ch]);e[i]=q}
+   const sm=[];for(let i=0;i<n;i+=7)if(mask0[i])sm.push(e[i]);sm.sort((x,y)=>x-y);const lim=Math.max(36,3*(sm[sm.length>>1]||10));
+   for(let i=0;i<n;i++)wt[i]=mask0[i]&&e[i]<lim?1:0}
+  const mw=blur(wt,W,H,rad);
+  // vignettes and uneven light change all channels by about the same factor, so the channel gains are tied together:
+  // a local recolour (blue badge turned green) can't be explained away as "lighting"
+  const GA=[],MA=[],MB=[];
+  for(let ch=0;ch<3;ch++){const A1=new Float32Array(n),B1=new Float32Array(n),bc=new Float32Array(n);for(let i=0;i<n;i++){A1[i]=a[i*4+ch]*wt[i];bc[i]=bm[i*4+ch];B1[i]=bc[i]*wt[i]}
+    const mA=blur(A1,W,H,rad),mB=blur(B1,W,H,rad),cAB=blur(mul(A1,bc),W,H,rad),vB=blur(mul(B1,bc),W,H,rad);
+    const ga=new Float32Array(n),ma=new Float32Array(n),mb=new Float32Array(n),lam=160;
+    for(let i=0;i<n;i++){const w=mw[i];if(w<.05){ga[i]=1;ma[i]=mb[i]=0;continue}ma[i]=mA[i]/w;mb[i]=mB[i]/w;const cov=cAB[i]/w-ma[i]*mb[i],vb=vB[i]/w-mb[i]*mb[i];ga[i]=clamp((cov+lam)/(vb+lam),.4,2.5)}
+    GA.push(ga);MA.push(ma);MB.push(mb)}
+  for(let ch=0;ch<3;ch++){const g2=new Float32Array(n),o2=new Float32Array(n);
+    for(let i=0;i<n;i++){const gm=(GA[0][i]+GA[1][i]+GA[2][i])/3,g=clamp(GA[ch][i],gm*.92,gm*1.08);g2[i]=g;o2[i]=mw[i]<.05?0:clamp(MA[ch][i]-g*MB[ch][i],-40,40)}
+    const sa=blur(g2,W,H,3),sb=blur(o2,W,H,3);for(let i=0;i<n;i++)bf[i*4+ch]=sa[i]*bm[i*4+ch]+sb[i]}
+  for(let i=0;i<n;i++)bf[i*4+3]=255;await frame();
+  // colour difference (local recolouring)
+  const dc=new Float32Array(n);
+  for(let ch=0;ch<3;ch++){const ca=new Float32Array(n),cb=new Float32Array(n);for(let i=0;i<n;i++){ca[i]=a[i*4+ch];cb[i]=bf[i*4+ch]}const xa=blur(ca,W,H,1),xb=blur(cb,W,H,1);for(let i=0;i<n;i++){const d=Math.abs(xa[i]-xb[i])/255;if(d>dc[i])dc[i]=d}}
+  const dcol=blur(dc,W,H,2);
+  // structure change: SSIM contrast-structure term on pre-smoothed luminance (ignores blur, grain, sharpening, JPEG)
+  const fA=blur(gray(a,n),W,H,1),fB=blur(gray(bf,n),W,H,1),r=4,m1=blur(fA,W,H,r),m2=blur(fB,W,H,r),s11=blur(mul(fA,fA),W,H,r),s22=blur(mul(fB,fB),W,H,r),s12=blur(mul(fA,fB),W,H,r);
+  const sc=new Float32Array(n),eA=new Float32Array(n),eB=new Float32Array(n),C=90;let sm=0,sn=0;
+  for(let i=0;i<n;i++){const va=Math.max(0,s11[i]-m1[i]*m1[i]),vb=Math.max(0,s22[i]-m2[i]*m2[i]),cv_=s12[i]-m1[i]*m2[i],cs=(2*cv_+C)/(va+vb+C);eA[i]=va;eB[i]=vb;
+    sc[i]=Math.max(va,vb)>30?clamp(1-cs):0;if(mask[i]&&Math.max(va,vb)>30){sm+=cs;sn++}}
+  const scs=blur(sc,W,H,1);
+  // frame crops: bands along an edge where almost everything differs are parts of the photo the layout cut off, not edits
+  const cut={t:0,b:0,l:0,r:0};{const bad=new Uint8Array(n);for(let i=0;i<n;i++)bad[i]=mask0[i]&&(scs[i]>.35||dcol[i]>.16)?1:0;
+    const L=i=>.299*a[i*4]+.587*a[i*4+1]+.114*a[i*4+2];
+    const gl=gray(a,n),lm=blur(gl,W,H,2),lv=blur(mul(gl,gl),W,H,2),flat=new Uint8Array(n);for(let i=0;i<n;i++)flat[i]=lv[i]-lm[i]*lm[i]<6?1:0;
+    // a line is outside the layout's frame when nearly all of it differs, or when the design is one flat colour all along it (a frame or panel) and it differs somewhere
+    const judge=(c2,t,s1,s2,fl)=>{if(!t)return 1;const f=c2/t,sd=Math.sqrt(Math.max(0,s2/t-(s1/t)**2));return (sd<3.5&&f>.03)||(fl/t>.93&&f>.05)?1:f};
+    const row=y=>{let c2=0,t=0,s1=0,s2=0,fl=0;for(let x=0;x<W;x++){const i=y*W+x;if(mask0[i]){t++;c2+=bad[i];fl+=bad[i]||flat[i];const l=L(i);s1+=l;s2+=l*l}}return judge(c2,t,s1,s2,fl)},
+          col=x=>{let c2=0,t=0,s1=0,s2=0,fl=0;for(let y=0;y<H;y++){const i=y*W+x;if(mask0[i]){t++;c2+=bad[i];fl+=bad[i]||flat[i];const l=L(i);s1+=l;s2+=l*l}}return judge(c2,t,s1,s2,fl)};
+    while(cut.t<H*.45&&row(cut.t)>(self.BT??.55))cut.t++;while(cut.b<H*.45&&row(H-1-cut.b)>(self.BT??.55))cut.b++;while(cut.l<W*.45&&col(cut.l)>(self.BT??.55))cut.l++;while(cut.r<W*.45&&col(W-1-cut.r)>(self.BT??.55))cut.r++;
+    for(const k of['t','b','l','r'])if(cut[k]>0)cut[k]+=mg+2;
+    if(cut.t||cut.b||cut.l||cut.r){mc=0;for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;if(y<cut.t||y>=H-cut.b||x<cut.l||x>=W-cut.r)mask[i]=0;if(mask[i])mc++}}}
+  const cropped=1-mc/Math.max(1,mask0.reduce((q,v)=>q+v,0));
+  const gA=gray(a,n),gB=gray(bf,n),edA=sobel(fA,W,H),edB=sobel(fB,W,H);
+  const pB=cv(W,H);ctx(pB).putImageData(new ImageData(bf,W,H),0,0);const hA=phash(cA),hB=phash(pB);let ham=0;for(let i=0;i<63;i++)ham+=hA[i]!==hB[i];
+  return{W,H,rect,mask,mc,cut,cropped,a,b,bf,gA,gB,dcol,sc:scs,eA,eB,edA,edB,ham,shift,smatch:sn?sm/sn:1,edgeCorr:corr(edA,edB,mask)}}
 
-/* ================= scoring ================= */
+/* ---------- finding and classifying changes ---------- */
+const TYPES={
+  removed:{t:'Removed',c:'#ff5b3a',d:'Something in the original photo is missing here: a logo, text, object or detail was taken out or painted over.'},
+  changed:{t:'Changed',c:'#f0b35a',d:'The content here is different from the original: replaced, reshaped, moved or redrawn.'},
+  added:{t:'Added',c:'#4ea3ff',d:'New content sits here that is not in the original photo: text, graphics or an inserted object.'},
+  recoloured:{t:'Recoloured',c:'#e879c6',d:'Same shapes, but this area changed colour differently from the rest of the photo.'}};
+const MARKS={intact:{t:'Intact',c:'#35d0b4'},hidden:{t:'Not visible',c:'#8a8a86'},...Object.fromEntries(Object.entries(TYPES).map(([k,v])=>[k,{t:v.t,c:v.c}]))};
 const VL={
-  original:{t:'Original photo used',short:'Original',cls:'v-original'},
-  local:{t:'Locally altered',short:'Altered',cls:'v-local'},
-  regen:{t:'Regenerated',short:'Regenerated',cls:'v-regen'},
-  edited:{t:'Heavily edited',short:'Edited',cls:'v-edited'},
+  unchanged:{t:'No content changes',short:'Unchanged',cls:'v-original'},
+  changed:{t:'Content changed',short:'Changed',cls:'v-local'},
   missing:{t:'Not found in design',short:'Not found',cls:'v-missing'}};
-function score(c,conf){
-  const {W,H,mask,dif,tex,lc,mc}=c,n=W*H,thr=.30-ST.sens/100*.22;
-  const raw=new Uint8Array(n);for(let i=0;i<n;i++)raw[i]=mask[i]&&dif[i]>thr?1:0;
-  const sm=blur(Float32Array.from(raw),W,H,2),ch=new Uint8Array(n);let cn=0;for(let i=0;i<n;i++)if(sm[i]>.45&&mask[i]){ch[i]=1;cn++}
-  // regions via cell grid
-  const cs=4,gw=Math.ceil(W/cs),gh=Math.ceil(H/cs),cell=new Uint8Array(gw*gh);
+function thresholds(){const k=ST.sens/100;return{s:.66-k*.36,c:.30-k*.17}}
+function classify(c,x0,y0,x1,y1,sel,T){let n=0,st=0,co=0,ea=0,eb=0;const{W}=c;
+  for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){const i=y*W+x;if(sel&&!sel[i])continue;if(!c.mask[i])continue;n++;st+=c.sc[i];co+=c.dcol[i];ea+=c.eA[i];eb+=c.eB[i]}
+  if(!n)return null;st/=n;co/=n;ea/=n;eb/=n;
+  let type;if(eb>ea*2.2+25)type='removed';else if(ea>eb*2.2+25)type='added';else if(st<T.s*.75&&co>T.c*.8)type='recoloured';else type='changed';
+  return{type,st,co,ea,eb}}
+function score(c,conf,marks,flip){
+  const{W,H,mask,mc}=c,n=W*H,T=thresholds();
+  const raw=new Float32Array(n);for(let i=0;i<n;i++)raw[i]=mask[i]&&(c.sc[i]>T.s||(ST.recol&&c.dcol[i]>T.c))?1:0;
+  const smv=blur(raw,W,H,2),ch=new Uint8Array(n);let cn=0;for(let i=0;i<n;i++)if(smv[i]>.42&&mask[i]){ch[i]=1;cn++}
+  const cs=Math.max(3,Math.round(Math.min(W,H)/110)),gw=Math.ceil(W/cs),gh=Math.ceil(H/cs),cell=new Uint16Array(gw*gh),need=Math.ceil(cs*cs*.2);
   for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(ch[y*W+x])cell[(y/cs|0)*gw+(x/cs|0)]++;
   const seen=new Uint8Array(gw*gh),regs=[];
-  for(let i=0;i<gw*gh;i++){if(cell[i]<3||seen[i])continue;const q=[i];seen[i]=1;let x0=1e9,y0=1e9,x1=-1,y1=-1,cnt=0;
+  for(let i=0;i<gw*gh;i++){if(cell[i]<need||seen[i])continue;const q=[i];seen[i]=1;let x0=1e9,y0=1e9,x1=-1,y1=-1,cnt=0;
     while(q.length){const j=q.pop(),x=j%gw,y=j/gw|0;cnt+=cell[j];x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y);
-      for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]]){const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=gw||ny>=gh)continue;const k=ny*gw+nx;if(!seen[k]&&cell[k]>=3){seen[k]=1;q.push(k)}}}
-    if(cnt>=n*.0015&&(x1-x0)>=1&&(y1-y0)>=1){let sd=0,sc=0;const X0=x0*cs,Y0=y0*cs,X1=Math.min(W,(x1+1)*cs),Y1=Math.min(H,(y1+1)*cs);for(let y=Y0;y<Y1;y+=2)for(let x=X0;x<X1;x+=2){sd+=dif[y*W+x];sc++}
-      regs.push({x:X0,y:Y0,w:X1-X0,h:Y1-Y0,area:cnt/n,str:sd/sc})}}
-  regs.sort((a,b)=>b.area-a.area);
-  const chPct=cn/mc;
-  // texture coherence outside changed areas
-  const clean=new Uint8Array(n);for(let i=0;i<n;i++)clean[i]=mask[i]&&!ch[i]?1:0;
-  const midClean=corr(c.midA,c.midB,clean);
-  let tl=0,tt=0;for(let i=0;i<n;i++)if(tex[i]&&!ch[i]){tt++;if(lc[i]<.35)tl++}
-  const texLoss=tt?tl/tt:0;
-  const s1=clamp((c.ssm-.45)/.5),s2=clamp((midClean-.55)/.4),s3=clamp((c.edgeCorr-.35)/.55),s4=1-clamp(chPct/.25),s5=1-clamp((texLoss-.05)/.5);
-  const integ=.2*s1+.4*s2+.1*s3+.2*s4+.1*s5;
-  let ai=Math.round((1-integ)*100);
-  let v;
-  if(conf<.42||(c.ham>=18&&c.edgeCorr<.4&&c.ssm<.45)){v='missing';ai=null}
-  else if(ai<24&&chPct<.02)v='original';
-  else if(midClean<.7||(texLoss>.45&&midClean<.8)){v='regen';ai=Math.max(ai,55)}
-  else if(chPct>=.012&&regs.length){v='local';ai=Math.max(ai,35)}
-  else if(ai<30)v='original';
-  else v='edited';
-  return{ai,v,thr,ch,chPct,regs,midClean,texLoss}}
-function explain(it){const s=it.sc,c=it.c;switch(s.v){
-  case'original':return`The photo's own grain and micro-texture are still there (texture match ${pct(s.midClean)}%), and edges line up. What changed is limited to scaling, compression${c.shift>.04?' and colour grading':''}.`;
-  case'local':return`The photo is used, but ${s.regs.length} region${s.regs.length>1?'s':''} covering ${(s.chPct*100).toFixed(1)}% of it were replaced. The rest still carries the original texture, which is the typical trace of retouching, object removal or AI generative fill in the marked areas.`;
-  case'regen':return`The composition matches but the fine texture does not: ${pct(s.texLoss)}% of the detailed areas lost the original grain (texture match only ${pct(s.midClean)}%). This is typical of an AI re-render (image-to-image), AI upscaling or very heavy denoising.`;
-  case'edited':return`Changes go beyond colour grading: filters, sharpening, warping or partial regeneration. Look at the structure and texture maps to see where.`;
-  default:return`Couldn't confidently find this photo in the design (the best candidate shares only ${pct(Math.max(0,it.c.edgeCorr))}% of its edges). It may be unused, heavily cropped, rotated or regenerated beyond recognition. Use Adjust placement to position it by hand.`}}
-
-export { S, ST, loadAsset, srcOf, pickPts, makeEval, locate, polish, histMatch, phash, compare, VL, score, explain };
+      for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=gw||ny>=gh)continue;const k=ny*gw+nx;if(!seen[k]&&cell[k]>=need){seen[k]=1;q.push(k)}}}
+    const X0=x0*cs,Y0=y0*cs,X1=Math.min(W,(x1+1)*cs),Y1=Math.min(H,(y1+1)*cs);
+    regs.push({x0:X0,y0:Y0,x1:X1,y1:Y1,cnt})}
+  // merge boxes that touch or nearly touch (one edited logo can break into pieces)
+  const gap=Math.max(3,Math.round(Math.min(W,H)*.008));let merged=true;
+  while(merged){merged=false;for(let i=0;i<regs.length&&!merged;i++)for(let j=i+1;j<regs.length;j++){const a=regs[i],b=regs[j];
+    if(a.x0-gap<b.x1&&b.x0-gap<a.x1&&a.y0-gap<b.y1&&b.y0-gap<a.y1){regs[i]={x0:Math.min(a.x0,b.x0),y0:Math.min(a.y0,b.y0),x1:Math.max(a.x1,b.x1),y1:Math.max(a.y1,b.y1),cnt:a.cnt+b.cnt};regs.splice(j,1);merged=true;break}}}
+  const kept=[];for(const r of regs){if(r.cnt<Math.max(n*.0006,30)||r.x1-r.x0<5||r.y1-r.y0<5)continue;const k=classify(c,r.x0,r.y0,r.x1,r.y1,ch,T);if(k)kept.push({x:r.x0,y:r.y0,w:r.x1-r.x0,h:r.y1-r.y0,area:r.cnt/mc,...k})}
+  regs.length=0;regs.push(...kept);regs.sort((a,b)=>b.area-a.area);
+  // user-marked areas (logos): stored in original-photo fractions
+  const mk=(marks||[]).map((m,k)=>{const fx=flip?1-m.x-m.w:m.x,X0=Math.max(0,Math.floor(fx*W)),Y0=Math.max(0,Math.floor(m.y*H)),X1=Math.min(W,Math.ceil((fx+m.w)*W)),Y1=Math.min(H,Math.ceil((m.y+m.h)*H));
+    let tot=0,vis=0,chg=0;for(let y=Y0;y<Y1;y++)for(let x=X0;x<X1;x++){const i=y*W+x;tot++;if(mask[i]){vis++;if(ch[i])chg++}}
+    const box={x:X0,y:Y0,w:X1-X0,h:Y1-Y0,name:m.name||`Logo ${k+1}`};
+    if(!tot||vis/tot<.5)return{...box,status:'hidden',frac:0};
+    const frac=chg/vis;if(frac<.04)return{...box,status:'intact',frac};
+    return{...box,status:classify(c,X0,Y0,X1,Y1,ch,T)?.type||'changed',frac}});
+  let v;if(conf<.42||(c.ham>=18&&c.edgeCorr<.4&&c.smatch<.45))v='missing';else v=regs.length||mk.some(m=>m.status!=='intact'&&m.status!=='hidden')?'changed':'unchanged';
+  const counts={removed:0,changed:0,added:0,recoloured:0};regs.forEach(r=>counts[r.type]++);
+  return{v,T,ch,chPct:cn/mc,regs,marks:mk,counts}}
+function explain(it){const s=it.sc,c=it.c;
+  if(s.v==='missing')return`Couldn't confidently find this photo in the design (only ${pct(Math.max(0,c.edgeCorr))}% of its edges line up with the best candidate). It may be unused, cropped very tightly or rotated. Use Adjust placement to position it by hand.`;
+  const f=c.shift<.04?'':` Colour grading and filters (${c.shift<.1?'light':c.shift<.22?'moderate':'strong'}) were detected and ignored.`;
+  if(s.v==='unchanged')return`Everything in the original photo is still there with the same shapes.${f}${s.marks.length?` All ${s.marks.length} marked area${s.marks.length>1?'s are':' is'} intact.`:''}`;
+  const parts=Object.entries(s.counts).filter(e=>e[1]).map(([k,v])=>`${v} ${TYPES[k].t.toLowerCase()}`);
+  return`${s.regs.length} area${s.regs.length===1?'':'s'} of the photo differ in content (${parts.join(', ')||'marked areas only'}), covering ${(s.chPct*100).toFixed(1)}% of it.${f} Check each one below.`}
+export { S, ST, loadAsset, srcOf, locate, compare, VL, TYPES, MARKS, score, explain, thresholds };
