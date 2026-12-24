@@ -1,18 +1,24 @@
 # Retrace
 
-Two private tools in one site, both running entirely in the browser. Images are never uploaded.
+Three tools in one site. The pixel comparison and social tools run entirely in the browser; images leave it only when you run the optional AI inspection or AI Detection.
 
 ## Change check
 
 Drop in the original photos and a finished design. Retrace finds each photo inside the design and shows what was changed in it: logos removed, swapped or recoloured, objects added or painted out. Colour grading and filters are ignored.
 
-- **Locate**: each photo is searched across the design at many scales (and mirrored), including photos the layout crops with a frame or lets bleed off the edge, then aligned to sub-pixel accuracy.
+- **Keypoint matching**: finds a photo even when only a small part of it is visible (split screens, tight crops), then compares just that part at full detail. A photo that wasn't used is reported as not used.
+- **AI inspection** (optional): lists and circles visual mistakes such as malformed logos, engravings and hands, and works when the design was made from a different picture. Uses the viewer's Claude account inside Claude, or your own Gemini API key elsewhere (stored in localStorage, sent only to Google).
+- **Locate** (fallback): each photo is searched across the design at many scales (and mirrored), including photos the layout crops with a frame or lets bleed off the edge, then aligned to sub-pixel accuracy.
 - **Filter-proof compare**: a colour model learns the design's grade (curves, mixing, black and white, fades) and a local correction removes vignettes and uneven light, so only real content changes remain.
 - **Change types**: removed, added, changed, recoloured, each with before/after crops.
 - **Logo marks**: mark the logos that matter on each photo and get a status for each (intact, removed, changed, recoloured, hidden by the layout).
 - **Viewer**: changes, side by side, swipe, onion skin, blink, shape map, colour map, difference, edges, plus a loupe.
 - Placement editor, HTML/JSON reports, history, keyboard shortcuts (`?`), offline support and install as an app.
 - **Tutorial** button: a step-by-step guided tour of either tool, with an optional walkthrough of real results on a generated sample set. The page starts empty.
+
+## AI Detection
+
+Checks one photo or design with no original. Lists every club crest, sponsor and badge with a verdict (looks right, error, suspicious, not readable), plus garbled text, bad hands and other signs of AI. Every logo and suspicious spot gets a second, zoomed-in look before it is reported. It relies on what the AI model knows about each logo, so check suspicions against the official one. Uses the same AI connection as the AI inspection.
 
 ## Social tools
 
@@ -31,6 +37,8 @@ assets/css/style.css    styles
 assets/js/main.js       entry point, service worker, install button
 assets/js/util.js       canvas and maths helpers
 assets/js/engine.js     locating, aligning, comparing and scoring
+assets/js/features.js   keypoint matching
+assets/js/ai.js         AI inspection
 assets/js/demo.js       generated sample photos
 assets/js/fx.js         motion text, background, scroll reveals
 assets/js/ui.js         change check: workspace, results, viewers, exports, history

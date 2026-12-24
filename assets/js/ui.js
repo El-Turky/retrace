@@ -14,10 +14,10 @@ $('#recol').addEventListener('change',()=>{saveSet();if(S.res&&!S.busy)rescoreAl
 
 /* ================= loading ================= */
 async function addPhotos(files){
-  let n=0;for(const f of files){if(!/^image\//.test(f.type)&&!/\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(f.name))continue;
+  S.sample=false;dispatchEvent(new Event('retrace:reset'));let n=0;for(const f of files){if(!/^image\//.test(f.type)&&!/\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(f.name))continue;
     try{const p=await loadAsset(f);p.marks=[];S.photos.push(p);n++}catch(e){toast(`Couldn't read ${f.name}. Try JPEG or PNG.`)}}
   if(n)toast(`${n} photo${n>1?'s':''} added · use the target button to mark logos`);renderThumbs()}
-async function setDesign(f){try{S.design=await loadAsset(f);S.photos.forEach(p=>{p.manual=false;p.rect=null});renderDesign()}catch(e){toast(`Couldn't read ${f.name}. Try JPEG or PNG.`)}}
+async function setDesign(f){S.sample=false;dispatchEvent(new Event('retrace:reset'));try{S.design=await loadAsset(f);S.photos.forEach(p=>{p.manual=false;p.rect=null});renderDesign()}catch(e){toast(`Couldn't read ${f.name}. Try JPEG or PNG.`)}}
 function renderThumbs(){
   $('#thumbs').innerHTML=S.photos.map((p,i)=>{const it=S.res?.items.find(t=>t.id===p.id);
     return`<div class="th" data-id="${p.id}"><img src="${p.url}" alt=""><span class="idx">${i+1}</span>${it?`<span class="st ${VL[it.sc.v].cls}">${esc(VL[it.sc.v].short)}</span>`:''}<span class="n">${esc(p.name)}</span><button class="x" aria-label="Remove ${esc(p.name)}">×</button><button class="mk" aria-label="Mark logos in ${esc(p.name)}" title="Mark logos to check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg>${p.marks?.length?`<b>${p.marks.length}</b>`:''}</button></div>`}).join('');
@@ -49,30 +49,28 @@ async function analyse(){
   try{
     for(let i=0;i<np;i++){const P=S.photos[i],b0=i/np,span=1/np;
       setP(b0+span*.05,`Finding photo ${i+1} of ${np} in the design`);
-      if(!P.manual||!P.rect){P.flip=false;P.flipC=null;let r=await locate(P,D,v=>setP(b0+span*(.05+v*.6)));
-        if(ST.mirr&&r.conf<.75){P.flip=true;P.flipC=null;const r2=await locate(P,D);if(r2.conf>r.conf+.03)r=r2;else{P.flip=false;P.flipC=null}}
-        P.rect=r}
+      if(!P.manual||!P.rect){P.flip=false;P.flipC=null;P.rect=await locate(P,D,v=>setP(b0+span*(.05+v*.6)),ST.mirr)}
       setP(b0+span*.75,`Cancelling colour grading and filters, then comparing content of photo ${i+1}`);await frame();
       items.push(await runItem(P))}
     S.res={at:Date.now(),items,ms:performance.now()-t0};
     setP(1,`Done in ${((performance.now()-t0)/1000).toFixed(1)} s`);
-    renderAll();saveHistory();
+    renderAll();saveHistory();dispatchEvent(new Event('retrace:done'));
     setTimeout(()=>$('#results').scrollIntoView({behavior:RM?'auto':'smooth'}),250);
   }catch(e){console.error(e);toast('Analysis failed: '+e.message)}
   finally{S.busy=false;$('#go').disabled=false;$('#dprev').classList.remove('scanning');setTimeout(()=>P_.classList.remove('on'),2500)}}
-async function runItem(P){const c=await compare(P,S.design,P.rect);c.rect.conf=P.rect.conf;
-  return{id:P.id,name:P.name,P,rect:c.rect,c,sc:score(c,P.rect.conf,P.marks,P.flip)}}
-function rescoreItem(it){it.sc=score(it.c,it.rect.conf,it.P.marks,it.P.flip);it._im=null}
+async function runItem(P){const c=await compare(P,S.design,P.rect);if(P.rect.inl)P.rect.conf=Math.max(.43,c.rect.pc);c.rect.conf=P.rect.conf;
+  return{id:P.id,name:P.name,P,rect:c.rect,c,sc:score(c,P.rect.conf,P.marks,P.flip,P.manual)}}
+function rescoreItem(it){it.sc=score(it.c,it.rect.conf,it.P.marks,it.P.flip,it.P.manual);it._im=null}
 function rescoreAll(){S.res.items.forEach(rescoreItem);renderAll()}
 function overall(){const R=S.res,found=R.items.filter(i=>i.sc.v!=='missing');
   const n=found.reduce((s,i)=>s+i.sc.regs.length,0),counts={removed:0,changed:0,added:0,recoloured:0};found.forEach(i=>Object.keys(counts).forEach(k=>counts[k]+=i.sc.counts[k]));
   const marks=found.flatMap(i=>i.sc.marks),badMarks=marks.filter(m=>m.status!=='intact'&&m.status!=='hidden').length,changedPh=found.filter(i=>i.sc.v==='changed').length;
   let title,cls,sub;
-  if(!found.length){title='Photos not found';cls='v-missing';sub='None of the photos could be located in the design. Try Adjust placement on a photo to position it by hand.'}
+  if(!found.length){title='Not made from these photos';cls='v-missing';sub='The design does not contain these photos, so there are no pixels to compare. Use the AI inspection to check its logos, text, hands and objects by eye.'}
   else if(!changedPh){title='No content changes found';cls='v-original';sub=`Everything in ${found.length>1?'the photos':'the photo'} is still there. Differences are only colour grading, filters, scaling or compression.${marks.length?` All ${marks.length} marked logo${marks.length>1?'s are':' is'} intact.`:''}`}
   else{title=`${n||badMarks} content change${(n||badMarks)===1?'':'s'} found`;cls='v-local';
     sub=`${Object.entries(counts).filter(e=>e[1]).map(([k,v])=>`${v} ${TYPES[k].t.toLowerCase()}`).join(' · ')||'Marked logos differ'} in ${changedPh} of ${found.length} photo${found.length>1?'s':''}. Colour grading and filters are ignored.${marks.length?` Marked logos: ${marks.length-badMarks} intact, ${badMarks} not.`:''}`}
-  let cover=0;{const D=S.design,g=60,gh=Math.round(g*D.h/D.w),m=new Uint8Array(g*gh);for(const i of found){const r=i.rect;for(let y=Math.max(0,r.y/D.h*gh|0);y<Math.min(gh,(r.y+r.h)/D.h*gh);y++)for(let x=Math.max(0,r.x/D.w*g|0);x<Math.min(g,(r.x+r.w)/D.w*g);x++)m[y*g+x]=1}cover=m.reduce((s,v)=>s+v,0)/(g*gh)}
+  let cover=0;{const D=S.design,g=60,gh=Math.round(g*D.h/D.w),m=new Uint8Array(g*gh);for(const i of found){const r=i.c.vrect;for(let y=Math.max(0,r.y/D.h*gh|0);y<Math.min(gh,(r.y+r.h)/D.h*gh);y++)for(let x=Math.max(0,r.x/D.w*g|0);x<Math.min(g,(r.x+r.w)/D.w*g);x++)m[y*g+x]=1}cover=m.reduce((s,v)=>s+v,0)/(g*gh)}
   return{n,counts,title,cls,sub,found:found.length,changedPh,cover,marks:marks.length,badMarks}}
 
 /* ================= rendering ================= */
@@ -83,7 +81,7 @@ function renderAll(){
   <div class="card reveal">
     <div class="over">
       <div class="gauge"><svg viewBox="0 0 200 200"><circle class="trk" cx="100" cy="100" r="88" fill="none" stroke-width="14"/><circle class="val" id="gv" cx="100" cy="100" r="88" fill="none" stroke-width="14" stroke-linecap="round" stroke="${ringCol}" stroke-dasharray="${arc}" stroke-dashoffset="${arc}"/></svg>
-        <div class="ctr"><div><div class="num" id="gn" style="color:${ringCol}">0</div><div class="lab">content change${O.n===1?'':'s'} · ${O.changedPh} of ${O.found} photo${O.found===1?'':'s'} affected</div></div></div></div>
+        <div class="ctr"><div><div class="num" id="gn" style="color:${ringCol}">0</div><div class="lab">${O.found?`content change${O.n===1?'':'s'} · ${O.changedPh} of ${O.found} photo${O.found===1?'':'s'} affected`:'photos found in this design'}</div></div></div></div>
       <div>
         <h2 class="verdict ${O.cls}" id="vt"></h2>
         <p class="muted" style="font-size:17px;max-width:62ch">${esc(O.sub)}</p>
@@ -112,7 +110,7 @@ const MLAB={heat:'Content changes highlighted on the design · boxes are numbere
 function stat(lab,val,hint){return`<div class="m"><div class="top"><span>${lab}</span><b>${val}</b></div>${hint?`<div class="hint">${hint}</div>`:''}</div>`}
 function photoCard(it,i){const s=it.sc,c=it.c,miss=s.v==='missing';
   return`<div class="card pc reveal" id="pc-${it.id}">
-   <div class="pch"><img src="${it.P.url}" alt=""><div class="tt"><h3>${i+1}. ${esc(it.name)}</h3><div class="small muted">${it.P.w}×${it.P.h} · ${miss?'no confident match · showing the closest candidate':`found at ${Math.round(it.rect.w)}×${Math.round(it.rect.h)} px in the design (${(it.rect.w/it.P.w*100).toFixed(0)}% scale)${it.P.flip?' · mirrored':''}${it.P.manual?' · placed by hand':''}`}</div></div>
+   <div class="pch"><img src="${it.P.url}" alt=""><div class="tt"><h3>${i+1}. ${esc(it.name)}</h3><div class="small muted">${it.P.w}×${it.P.h} · ${miss?'no confident match · showing the closest candidate':`found at ${Math.round(it.rect.w)}×${Math.round(it.rect.h)} px in the design (${(it.rect.w/it.P.w*100).toFixed(0)}% scale)${it.c.visible<.985?` · ${pct(it.c.visible)}% of the photo is visible`:''}${it.P.flip?' · mirrored':''}${it.P.manual?' · placed by hand':''}`}</div></div>
      <span class="badge ${VL[s.v].cls}">${VL[s.v].t}</span></div>
    <div class="pgrid">
      <div>
@@ -200,7 +198,7 @@ let mapRAF;
 function drawMap(){const D=S.design,A=$('#mapA'),B=$('#mapB'),M=Math.min(1,1000/Math.max(D.w,D.h)),W=Math.round(D.w*M),H=Math.round(D.h*M);
   A.width=B.width=W;A.height=B.height=H;ctx(A).drawImage(D.img,0,0,W,H);
   const x=ctx(B),items=S.res.items;cancelAnimationFrame(mapRAF);let off=0;
-  const tick=()=>{x.clearRect(0,0,W,H);items.forEach((it,i)=>{if(it.sc.v==='missing')return;const r=it.rect,k=r.w/it.c.W,c=it.sc.v==='changed'?'#ff5b3a':'#35d0b4';
+  const tick=()=>{x.clearRect(0,0,W,H);items.forEach((it,i)=>{if(it.sc.v==='missing')return;const r=it.c.vrect,k=r.w/it.c.W,c=it.sc.v==='changed'?'#ff5b3a':'#35d0b4';
       it.sc.regs.forEach(g=>{x.fillStyle=TYPES[g.type].c+'77';x.fillRect((r.x+g.x*k)*M,(r.y+g.y*k)*M,g.w*k*M,g.h*k*M);x.strokeStyle=TYPES[g.type].c;x.lineWidth=1.5;x.strokeRect((r.x+g.x*k)*M,(r.y+g.y*k)*M,g.w*k*M,g.h*k*M)});
       x.strokeStyle=c;x.lineWidth=2.5;x.setLineDash([10,6]);x.lineDashOffset=-off;x.strokeRect(r.x*M,r.y*M,r.w*M,r.h*M);x.setLineDash([]);
       x.fillStyle=c;x.beginPath();x.arc(r.x*M+16,r.y*M+16,13,0,7);x.fill();x.fillStyle='#111';x.font='800 14px Syne,sans-serif';x.textAlign='center';x.fillText(i+1,r.x*M+16,r.y*M+21);x.textAlign='start'});
@@ -217,7 +215,7 @@ function summaryText(){const R=S.res,O=R.O;return[`Retrace report · ${new Date(
   ...R.items.map((it,i)=>{const s=it.sc;return[`${i+1}. ${it.name}: ${VL[s.v].t}${s.v!=='missing'?` · filters ${lvl(it.c.shift).toLowerCase()} (ignored)`:''}`,
     ...s.regs.map((r,k)=>`   #${k+1} ${TYPES[r.type].t} · ${(r.area*100).toFixed(2)}% of the photo`),...s.marks.map(m=>`   Logo "${m.name}": ${MARKS[m.status].t}`)].join('\n')})].join('\n')}
 function reportData(){const R=S.res;return{tool:'Retrace',date:new Date(R.at).toISOString(),settings:{...ST},design:{name:S.design.name,w:S.design.w,h:S.design.h},result:R.O.title,
-  photos:R.items.map(it=>{const k=it.rect.w/it.c.W,tr=r=>({x:Math.round(it.rect.x+r.x*k),y:Math.round(it.rect.y+r.y*k),w:Math.round(r.w*k),h:Math.round(r.h*k)});
+  photos:R.items.map(it=>{const R0=it.c.vrect,k=R0.w/it.c.W,tr=r=>({x:Math.round(R0.x+r.x*k),y:Math.round(R0.y+r.y*k),w:Math.round(r.w*k),h:Math.round(r.h*k)});
    return{name:it.name,result:VL[it.sc.v].t,placement:{...tr({x:0,y:0,w:it.c.W,h:it.c.H}),mirrored:it.P.flip,match:+it.rect.conf.toFixed(3)},filters:lvl(it.c.shift),changedArea:+it.sc.chPct.toFixed(4),
     changes:it.sc.regs.map(r=>({type:r.type,area:+r.area.toFixed(4),inDesign:tr(r)})),logos:it.sc.marks.map(m=>({name:m.name,status:m.status,inDesign:tr(m)}))}})}}
 function htmlReport(){const R=S.res,O=R.O,map=cv($('#mapA').width,$('#mapA').height);ctx(map).drawImage($('#mapA'),0,0);ctx(map).drawImage($('#mapB'),0,0);
@@ -282,7 +280,7 @@ function drawAl(){const c=$('#alCv'),x=ctx(c),k=AL.k,r=AL.r,P=AL.P;x.clearRect(0
 $('#alOp').addEventListener('input',e=>{AL.op=e.target.value/100;drawAl()});
 $('#alFl').addEventListener('change',e=>{AL.flip=e.target.checked;drawAl()});
 $('#alX').addEventListener('click',()=>$('#alDlg').close());
-$('#alAuto').addEventListener('click',async()=>{const b=$('#alAuto');b.disabled=true;b.textContent='Searching…';const r=await locate(AL.P,S.design);AL.r=r;b.disabled=false;b.textContent='Auto-detect again';drawAl();toast(`Best match ${pct(r.conf)}%`)});
+$('#alAuto').addEventListener('click',async()=>{const b=$('#alAuto');b.disabled=true;b.textContent='Searching…';const r=await locate(AL.P,S.design,null,false);AL.r=r;b.disabled=false;b.textContent='Auto-detect again';drawAl();toast(`Best match ${pct(r.conf)}%`)});
 $('#alGo').addEventListener('click',async()=>{const P=AL.P,r=AL.r,W=Math.round(Math.min(400,Math.max(64,r.w))),H=Math.max(24,Math.round(W*r.h/r.w));
   const da=pix(draw(S.design.img,W,H,r.x,r.y,r.w,r.h)),ga=gray(da,W*H),gb=gray(pix(draw(srcOf(P),W,H)),W*H),m=new Uint8Array(W*H);for(let i=0;i<W*H;i++)m[i]=da[i*4+3]>200?1:0;
   P.rect={...r,conf:Math.max(.43,corr(blur(ga,W,H,1),blur(gb,W,H,1),m))};P.manual=true;$('#alDlg').close();
@@ -308,7 +306,7 @@ async function demo(){const b=$('#demo');b.disabled=true;b.textContent='Generati
   x.filter='saturate(1.6) contrast(1.25) brightness(.92) sepia(.15)';x.drawImage(L,690,1210,620,413);x.filter='none';
   x.fillStyle='#1b1b1d';x.font='700 44px Syne,sans-serif';x.fillText('Saturdays 8–14',690,1700);x.font='500 26px Inter,sans-serif';x.fillStyle='#55524c';x.fillText('retrace sample · generated in your browser',690,1750);
   const toFile=(c,n,q)=>new Promise(r=>c.toBlob(bl=>r(new File([bl],n,{type:'image/jpeg'})),'image/jpeg',q));
-  S.photos=[];S.res=null;
+  S.photos=[];S.res=null;S.sample=true;dispatchEvent(new Event('retrace:reset'));
   const ph=[[SH,'shop-front.jpg',[{x:228/1200,y:133/900,w:124/1200,h:124/900,name:'Sign logo'},{x:570/1200,y:315/900,w:60/1200,h:60/900,name:'Awning logo'}]],
     [CN,'drink-can.jpg',[{x:330/1000,y:420/1100,w:340/1000,h:120/1100,name:'KORA wordmark'},{x:570/1000,y:645/1100,w:110/1000,h:110/1100,name:'ZERO badge'}]],[L,'lake.jpg',[]]];
   for(const[c,n,mk]of ph){const p=await loadAsset(await toFile(c,n,.93));p.marks=mk;S.photos.push(p)}
@@ -318,7 +316,7 @@ $('#go').addEventListener('click',analyse);
 
 /* ================= keyboard ================= */
 $('#kbBtn').addEventListener('click',()=>$('#kbDlg').showModal());$('#kbX').addEventListener('click',()=>$('#kbDlg').close());
-addEventListener('keydown',e=>{if(document.body.dataset.view==='tools'||e.target.closest('input,select,textarea,dialog')||e.metaKey||e.ctrlKey||e.altKey)return;const k=e.key.toLowerCase();
+addEventListener('keydown',e=>{if(document.body.dataset.view!=='check'||e.target.closest('input,select,textarea,dialog')||e.metaKey||e.ctrlKey||e.altKey)return;const k=e.key.toLowerCase();
   if(k==='a')analyse();else if(k==='s')demo();else if(k==='?')$('#kbDlg').showModal();
   else if(k==='l'){LOUPE=!LOUPE;$$('.lp').forEach(b=>b.classList.toggle('pri',LOUPE));toast(LOUPE?'Loupe on':'Loupe off')}
   else if(/^[1-9]$/.test(k)&&S.lastCard?.setMode){const m=MODES[+k-1];if(m)S.lastCard.setMode(m[0])}
@@ -327,4 +325,4 @@ addEventListener('keydown',e=>{if(document.body.dataset.view==='tools'||e.target
 /* ================= start ================= */
 async function initCaps(){try{const u=self.claude?.use;if(!u)return;u('downloads').then(d=>{DL=d}).catch(()=>{})}catch(e){}}
 renderHistory();observe();initCaps();
-export { analyse, demo, S };
+export { analyse, demo, save, S };

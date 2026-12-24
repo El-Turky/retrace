@@ -16,11 +16,11 @@ function bindDrop(zone,input,fn){input.addEventListener('change',e=>{const f=[..
   el.addEventListener('drop',e=>{e.preventDefault();el.classList.remove('drag');const f=[...e.dataTransfer.files].filter(x=>x.type.startsWith('image/'));if(f.length)fn(f)})}
 async function loadAll(files){const out=[];for(const f of files){try{out.push(await readImg(f))}catch(e){toast(`Couldn't read ${f.name}`)}}return out}
 
-/* ---------- view + tool routing (#workspace… vs #tools-…) ---------- */
+/* ---------- view + tool routing (#workspace…, #detect, #tools-…) ---------- */
 const TOOLS=['crop','compress','caption','split','mark','palette','contrast'];
 let curTool=store.get('retrace.tool','crop');
-function route(){const h=location.hash.slice(1),tools=h.startsWith('tools');document.body.dataset.view=tools?'tools':'check';
-  $$('.views a').forEach(a=>a.classList.toggle('on',a.dataset.v===(tools?'tools':'check')));
+function route(){const h=location.hash.slice(1),tools=h.startsWith('tools'),view=tools?'tools':h==='detect'?'detect':'check',was=document.body.dataset.view;document.body.dataset.view=view;if(view==='detect'&&was!==view)scrollTo({top:0,behavior:'instant'});
+  $$('.views a').forEach(a=>a.classList.toggle('on',a.dataset.v===view));
   if(tools){const t=h.split('-')[1];if(TOOLS.includes(t))curTool=t;store.set('retrace.tool',curTool);
     $$('.tpick a').forEach(a=>a.classList.toggle('on',a.dataset.t===curTool));$('.tpick a.on')?.scrollIntoView({block:'nearest',inline:'center'});$$('.tpanel').forEach(p=>p.classList.toggle('on',p.id==='t-'+curTool));
     if(h==='tools')scrollTo({top:0});if(curTool==='crop')requestAnimationFrame(drawCrop)}}

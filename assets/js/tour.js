@@ -8,7 +8,8 @@ const CHECK=[
   {el:'#zP',t:'2. Mark the logos that matter (optional)',d:'Each photo gets a target button. Tap it and drag boxes around logos, signs or products. Retrace then gives each one its own status: intact, removed, changed, recoloured or hidden by the layout.'},
   {el:'#zD',t:'3. Add the design',d:'Drop the poster, post, ad or layout that uses those photos. Export it at the best quality you have. Photos can be scaled, cropped by a frame, mirrored or filtered.'},
   {el:'#workspace .ctl',t:'4. Settings',d:'Sensitivity decides how small a difference gets flagged. Precise is slower but catches finer detail. Turn off local recolouring if you only care about shapes.'},
-  {el:'#go',t:'5. Analyse',d:'Press Analyse (or the A key). Everything runs in your browser and nothing is uploaded.'},
+  {el:'#go',t:'5. Analyse',d:'Press Analyse (or the A key). The pixel comparison runs in your browser. Images are sent out only if you connect and run the AI inspection.'},
+  {el:'#aiSet',t:'AI inspection (optional)',d:'Finds what pixels can\'t show: melted engravings, wrong hands, badly redrawn logos, leftover cut-out edges. It also works when the design was made from a different picture. Connect it once and it runs with every check.'},
   {el:'#results',t:'6. Read the results',d:'Every photo gets a card: where it sits in the design, a verdict, a viewer that marks each change on the design, and before/after crops of every change and every marked logo.'},
   {t:'Want to see it in action?',d:'Retrace can generate a sample poster made from three photos: a shop sign with its logo painted out, a drink can with a changed wordmark and a recoloured badge, and a filtered landscape with no changes. Then the tour walks you through the real results.',demo:true}];
 const RESULTS=[
@@ -28,6 +29,12 @@ const TOOLS=[
   {el:'#cOv',t:'Safe zones',d:'Show where the app\'s buttons and captions will cover the image, the rule of thirds, the profile grid crop or the profile-picture circle.',tool:'crop'},
   {el:'#cGo',t:'Download',d:'Download the current crop, or crop every photo you added with the same settings.',tool:'crop'},
   {el:'.tpick',t:'More tools',d:'Compress & convert shrinks files and strips location data. Caption counter checks the limits for each platform. Carousel & grid splits wide images. Watermark, Colour palette and Contrast check help with branding.'}];
+
+const DETECT=[
+  {el:'#dtZone',t:'AI Detection',d:'Add one photo or design, no original needed. You can drop it, click to browse, or paste it.'},
+  {el:'#dtCtxF',t:'Say what it is (optional)',d:'A few words such as the club, the competition and the season help the AI know which logos to expect.'},
+  {el:'#aiSet',t:'Connect the AI',d:'The check is done by an AI model that receives your image. Connect it once here.'},
+  {el:'#dtGo',t:'Detect errors',d:'It lists every club crest, sponsor and badge, then zooms in on each one for a second look. Red circles are clear errors, yellow ones are suspicions to check against the official logo.'}];
 
 let steps=[],k=0,root=null,hole=null,tip=null,dims=[],raf=0,busy=false;
 function build(){root=document.createElement('div');root.className='tour';root.innerHTML='<div class="tour-dim"></div><div class="tour-dim"></div><div class="tour-dim"></div><div class="tour-dim"></div><div class="tour-hole"></div><div class="tour-tip" role="dialog" aria-modal="true" aria-live="polite"></div>';document.body.append(root);
@@ -54,7 +61,7 @@ async function runDemo(){busy=true;tip.innerHTML='<h3>Generating the sample…</
   if(!S.res?.items?.length){end();return}
   steps=RESULTS;document.querySelectorAll('.reveal').forEach(e=>e.classList.add('in'));await new Promise(r=>setTimeout(r,500));go(0)}
 function key(e){if(!root||busy)return;if(e.key==='Escape')end();else if(e.key==='ArrowRight'||e.key==='Enter'&&!e.target.closest('button')){e.preventDefault();if(!steps[k].demo)go(k+1)}else if(e.key==='ArrowLeft')go(k-1);e.stopImmediatePropagation()}
-export function start(){if(root)end();const tools=document.body.dataset.view==='tools';steps=tools?TOOLS:CHECK;if(!tools&&location.hash.startsWith('#tools'))location.hash='workspace';
+export function start(){if(root)end();const tools=document.body.dataset.view==='tools';steps=tools?TOOLS:document.body.dataset.view==='detect'?DETECT:CHECK;if(!tools&&location.hash.startsWith('#tools'))location.hash='workspace';
   build();addEventListener('keydown',key,true);document.body.classList.add('touring');loop();go(0)}
 function end(){cancelAnimationFrame(raf);root?.remove();root=null;removeEventListener('keydown',key,true);document.body.classList.remove('touring')}
 document.addEventListener('click',e=>{if(e.target.closest('[data-tour]'))start();else if(e.target.closest('[data-demo]'))demo()});

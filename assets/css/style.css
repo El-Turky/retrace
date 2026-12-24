@@ -242,6 +242,8 @@ dialog[open]{animation:dlg .35s cubic-bezier(.2,.8,.2,1)}
 .views a.on{background:var(--acc);color:#fff}
 body[data-view=tools] main>:not(#tools),body[data-view=tools] nav.scroll{display:none}
 body:not([data-view=tools]) #tools{display:none}
+body[data-view=detect] main>:not(#detect),body[data-view=detect] nav.scroll,body[data-view=detect] .autol{display:none}
+body:not([data-view=detect]) #detect{display:none}
 .toolsv{padding-top:36px}
 .thead{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:end;margin-bottom:22px}
 .th1{font-size:clamp(34px,5vw,54px)}
@@ -323,3 +325,30 @@ textarea{width:100%;border-radius:14px;border:1px solid var(--line);background:v
 .btn.danger{background:#e5383b;border-color:#e5383b;color:#fff;margin-left:auto}
 .btn.danger:hover:not(:disabled){background:#c92a2d;border-color:#c92a2d}
 .tour-dim{position:fixed;background:rgba(8,8,10,.62)}
+
+/* AI inspection */
+.aiset{margin-top:16px;border:1px solid var(--line);border-radius:14px;padding:0 16px;background:var(--panel2)}
+.aiset summary{cursor:pointer;min-height:48px;display:flex;align-items:center;gap:10px;font-weight:600}
+.aiset[open]{padding-bottom:16px}
+.aiset .crow{flex-wrap:wrap}.aiset .inp{flex:1 1 220px;width:auto}
+.aic{margin-bottom:22px}.aic h3{font-size:24px;line-height:1.3}.aic h4{font-size:16.5px;margin:0 0 4px;line-height:1.4}
+.aih{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.aiw{display:flex;align-items:center;gap:12px;margin-top:14px}.aiw i{width:22px;height:22px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--acc);animation:spin 1s linear infinite}
+.aig{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:22px;margin:14px 0;align-items:start}
+.aim{position:sticky;top:80px}.aim canvas{display:block;max-width:100%;max-height:82vh;margin:auto;border-radius:12px}
+.ail{list-style:none;margin:0 0 18px;padding:0;display:flex;flex-direction:column;gap:14px}
+.ail li{display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;border-top:1px solid var(--line);padding-top:14px}
+.ail .num{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:#ffd21f;color:#111}
+.ail .maj .num{background:#ff2b1f;color:#fff}.ail small{color:var(--mute);font-weight:500}
+.ail .pair{margin-top:8px}.ail .pair.one{grid-template-columns:minmax(0,1fr)}.fixl{color:var(--mute)}
+@media(max-width:900px){.aig{grid-template-columns:minmax(0,1fr)}.aim{position:static}}
+/* AI Detection: logo inventory */
+.lgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px;margin:12px 0 18px}
+.lgv{margin:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+.lgv div{height:104px;display:grid;place-items:center;background:var(--panel2)}.lgv canvas{max-width:100%;max-height:104px;width:auto;height:auto;display:block}
+.lgv figcaption{padding:8px 10px;font-size:13.5px;display:flex;flex-direction:column;overflow-wrap:anywhere}
+.lgv span{color:var(--mute)}.lgv.ok span{color:var(--ok)}.lgv.wrong span{color:var(--acc)}.lgv.suspect span{color:var(--mid)}
+.lgv.wrong{border-color:var(--acc)}.lgv.suspect{border-color:var(--mid)}
+#dtPrev img{max-height:560px}
+@media(max-width:480px){header .views{width:100%}.views a{flex:1;text-align:center;padding:7px 6px}}
+#detect{scroll-margin-top:400px}

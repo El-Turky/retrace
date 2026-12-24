@@ -1,5 +1,6 @@
 /* Retrace · engine — locating photos in the design, aligning and comparing them */
 import { $, $$, clamp, RM, frame, esc, pct, fmtB, store, mulberry, toast, cv, ctx, draw, pix, gray, blur, corr, sub, mul, sobel, HOT, COOL, ramp, mapImg, fft1, power2, radial, grayCanvas } from './util.js';
+import { featureLocate } from './features.js';
 
 /* ================= state ================= */
 const S={photos:[],design:null,res:null,lastCard:null,zone:'P',busy:false};
@@ -45,7 +46,16 @@ function makeEval(D,dw,dh,Dg,P,pts){
     if(!nv)return -1;{const a=vals.subarray(0,nv).sort(),drop=nv>=6?Math.max(2,Math.floor(nv*(self.DROPF??.3))):nv>=4?1:0;let s=0;for(let i=drop;i<nv;i++)s+=a[i];return s/(nv-drop)-pen}}
   function score(x,y,w,h,off){const sp=.06*Math.max(0,1-w/(dw*.22));const tw=Math.round(w),th=Math.round(h),X=Math.round(x),Y=Math.round(y);if(!off&&(X<0||Y<0||X+tw>dw||Y+th>dh))return-2;if(tw<6||th<6||X<-tw*.45||Y<-th*.45||X+tw>dw+tw*.45||Y+th>dh+th*.45)return-2;return at(tmpl(tw,th),X,Y)-sp}
   return{tmpl,at,score}}
-async function locate(P,D,prog){
+async function locate(P,D,prog,mirror){
+  // 1. match the photo's own details; this also works when only a small part of the photo is visible
+  prog&&prog(.05);P.flip=false;let f=await featureLocate(srcOf(P),P.w,P.h,D);
+  if(mirror&&(!f||f.inl<25)){P.flip=true;P.flipC=null;const g=await featureLocate(srcOf(P),P.w,P.h,D);if(g&&g.inl>(f?.inl||0)*1.3)f=g;else{P.flip=false;P.flipC=null}}
+  if(f)return{...f,conf:.9};
+  // 2. fall back to searching with the whole photo (small or low-detail photos)
+  const r=await locateWhole(P,D,prog);
+  if(mirror&&r.conf<.75){P.flip=true;P.flipC=null;const r2=await locateWhole(P,D);if(r2.conf>r.conf+.03)return r2;P.flip=false;P.flipC=null}
+  return r}
+async function locateWhole(P,D,prog){
   // coarse
   const cs=Math.min(1,220/Math.max(D.w,D.h)),dw=Math.max(8,Math.round(D.w*cs)),dh=Math.max(8,Math.round(D.h*cs));
   const Dg=blur(gray(pix(draw(D.img,dw,dh)),dw*dh),dw,dh,1);
@@ -138,14 +148,49 @@ function fitModel(a,b,mask,n,lamF){
     const res=idx.map((i,k)=>{const f=F[k];let e=0;for(let ch=0;ch<3;ch++){let y=0;for(let q=0;q<K;q++)y+=B[ch][q]*f[q];e+=Math.abs(y-a[i*4+ch])}return e});
     med=res.slice().sort((x,y)=>x-y)[res.length>>1]||1;const lim=Math.max(20,med*2.5);const nk=[];res.forEach((e,k)=>{if(e<lim)nk.push(k)});if(nk.length<80)break;keep=nk}
   return{B,med}}
+/* ---------- visible part ----------
+   A layout often shows only part of a photo. Work out which part, then compare just that part at full detail. */
+function crop(P,v){const s=srcOf(P),w=Math.max(1,Math.round((v.x1-v.x0)*P.w)),h=Math.max(1,Math.round((v.y1-v.y0)*P.h));
+  return{w,h,flip:false,img:draw(s,w,h,v.x0*P.w,v.y0*P.h,(v.x1-v.x0)*P.w,(v.y1-v.y0)*P.h)}}
+function visiblePart(P,D,rect){
+  const V={x0:Math.max(0,rect.x),y0:Math.max(0,rect.y),x1:Math.min(D.w,rect.x+rect.w),y1:Math.min(D.h,rect.y+rect.h)};
+  if(!rect.inl||V.x1-V.x0<40||V.y1-V.y0<40)return V;
+  const toP=v=>({x0:(v.x0-rect.x)/rect.w,x1:(v.x1-rect.x)/rect.w,y0:(v.y0-rect.y)/rect.h,y1:(v.y1-rect.y)/rect.h});
+  // how well every spot agrees with the photo: local correlation, which ignores colour grading
+  const vw=V.x1-V.x0,vh=V.y1-V.y0,k=Math.min(1,700/Math.max(vw,vh)),W=Math.round(vw*k),H=Math.round(vh*k),n=W*H;
+  const A=blur(gray(pix(draw(D.img,W,H,V.x0,V.y0,vw,vh)),n),W,H,1),B=blur(gray(pix(draw(crop(P,toP(V)).img,W,H)),n),W,H,1),q=5;
+  const ma=blur(A,W,H,q),mb=blur(B,W,H,q),aa=blur(mul(A,A),W,H,q),bb=blur(mul(B,B),W,H,q),ab=blur(mul(A,B),W,H,q);
+  // (each side is judged only across the span where the photo is known to be, so a neighbouring photo can't confuse it)
+  const badness=(len,j0,j1,at)=>{const o=new Float32Array(len);for(let i=0;i<len;i++){let t=0,c=0;for(let j=j0;j<j1;j+=2){const p=at(i,j),va=aa[p]-ma[p]*ma[p],vb=bb[p]-mb[p]*mb[p];if(Math.max(va,vb)<45)continue;t++;if((ab[p]-ma[p]*mb[p])/Math.sqrt(Math.max(1,va)*Math.max(1,vb))<.5)c++}
+    // only lines that differ along much of their length belong to another part of the layout; a small mismatch is an edit to report
+    const L2=(j1-j0)/2;o[i]=t<L2*.04?0:c>L2*.3?c/t-.55:-.15}return o};
+  const cut=(b,lim)=>{let s=0,m=0,at=0;for(let i=0;i<Math.min(b.length,lim);i++){s+=b[i];if(s>m){m=s;at=i+1}}return m>3?at:0};
+  const I=rect.box,sp=(a,b,m)=>[clamp(Math.floor(a*k),0,m-1),clamp(Math.ceil(b*k),1,m)],
+    bx=badness(W,...sp(I[1]-V.y0,I[3]-V.y0,H),(i,j)=>j*W+i),by=badness(H,...sp(I[0]-V.x0,I[2]-V.x0,W),(i,j)=>i*W+j);
+  const l=cut(bx,(I[0]-V.x0)*k),r=cut(bx.slice().reverse(),(V.x1-I[2])*k),t=cut(by,(I[1]-V.y0)*k),b=cut(by.slice().reverse(),(V.y1-I[3])*k);
+  const N={x0:V.x0+l/k,x1:V.x1-r/k,y0:V.y0+t/k,y1:V.y1-b/k};
+  // settle each cut edge on the exact design pixel, so details right beside a divider are still checked
+  const o={x0:Math.floor(V.x0),y0:Math.floor(V.y0)},w=Math.floor(vw),h=Math.floor(vh),d=pix(draw(D.img,w,h,o.x0,o.y0,w,h)),p=pix(draw(crop(P,toP({x0:o.x0,y0:o.y0,x1:o.x0+w,y1:o.y0+h})).img,w,h));
+  const inX=[N.x0-o.x0,N.x1-o.x0],inY=[N.y0-o.y0,N.y1-o.y0],G=[0,1,2].map(c=>{let c0=0,a=0,e=0,f=0,g=0;for(let y=inY[0]+10|0;y<inY[1]-10;y+=5)for(let x=inX[0]+10|0;x<inX[1]-10;x+=5){const i=(y*w+x)*4+c;c0++;a+=p[i];e+=d[i];f+=p[i]*p[i];g+=p[i]*d[i]}const s=(g-a*e/c0)/Math.max(1,f-a*a/c0);return[s,(e-s*a)/c0]});
+  const line=(vert,at)=>{const v=[],a=vert?inY:inX;for(let j=Math.max(0,a[0]|0);j<Math.min(vert?h:w,a[1]);j+=2){const i=(vert?j*w+at:at*w+j)*4;let s=0;for(let c=0;c<3;c++)s+=Math.abs(d[i+c]-G[c][0]*p[i+c]-G[c][1]);v.push(s/3)}v.sort((x,y)=>x-y);return v[v.length>>1]||0};
+  const settle=(vert,pos,dir)=>{const max=vert?w:h,R0=Math.round(16/k),base=[];for(let i=R0+4;i<R0+40;i+=3){const q=Math.round(pos+dir*i);if(q>=0&&q<max)base.push(line(vert,q))}base.sort((x,y)=>x-y);const lim=Math.max(14,(base[base.length>>1]||0)*2.2);
+    let q=Math.round(pos+dir*R0);for(let i=0;i<2*R0;i++){const nx=q-dir;if(nx<0||nx>=max||line(vert,nx)>lim)break;q=nx}return q};
+  if(l)N.x0=o.x0+settle(true,N.x0-o.x0,1);if(r)N.x1=o.x0+settle(true,N.x1-o.x0,-1)+1;if(t)N.y0=o.y0+settle(false,N.y0-o.y0,1);if(b)N.y1=o.y0+settle(false,N.y1-o.y0,-1)+1;
+  return N}
 async function compare(P,D,rect){
+  const v=visiblePart(P,D,rect),part=(v.x1-v.x0)*(v.y1-v.y0)/(rect.w*rect.h);
+  const view={x0:clamp((v.x0-rect.x)/rect.w),x1:clamp((v.x1-rect.x)/rect.w),y0:clamp((v.y0-rect.y)/rect.h),y1:clamp((v.y1-rect.y)/rect.h)};
+  if(part>.985){const c=await comparePart(P,D,rect,false);c.vrect=c.rect;c.view={x0:0,y0:0,x1:1,y1:1};c.visible=1;return c}
+  const c=await comparePart(crop(P,view),D,{x:v.x0,y:v.y0,w:v.x1-v.x0,h:v.y1-v.y0},true);
+  c.vrect=c.rect;c.rect={...rect,pc:c.rect.pc};c.view=view;c.visible=part;return c}
+async function comparePart(P,D,rect,tight){
   const maxR={fast:380,balanced:620,precise:960}[ST.prec];
   const W=Math.round(Math.min(maxR,Math.max(64,rect.w))),H=Math.max(24,Math.round(W*rect.h/rect.w));
   rect=polish(P,D,rect,W,H);await frame();
   const cA=draw(D.img,W,H,rect.x,rect.y,rect.w,rect.h),cB=draw(srcOf(P),W,H),n=W*H,a=pix(cA),b=pix(cB);
   const mask0=new Uint8Array(n);for(let i=0;i<n;i++)if(a[i*4+3]>200)mask0[i]=1;
   // stay clear of the photo's edges, where resampling and the design's own frame create false differences
-  const mg=Math.max(3,Math.round(Math.min(W,H)*.012)),er=blur(Float32Array.from(mask0),W,H,mg),mask=new Uint8Array(n);let mc=0;
+  const mg=tight?2:Math.max(3,Math.round(Math.min(W,H)*.012)),er=blur(Float32Array.from(mask0),W,H,mg),mask=new Uint8Array(n);let mc=0;
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;if(x>=mg&&y>=mg&&x<W-mg&&y<H-mg&&er[i]>.999){mask[i]=1;mc++}}
   let raw=0;for(let i=0;i<n;i++)if(mask[i])raw+=Math.abs(a[i*4]-b[i*4])+Math.abs(a[i*4+1]-b[i*4+1])+Math.abs(a[i*4+2]-b[i*4+2]);const shift=raw/(mc*3*255);
   const bm=colourFit(a,b,mask,n);await frame();
@@ -204,14 +249,14 @@ const MARKS={intact:{t:'Intact',c:'#35d0b4'},hidden:{t:'Not visible',c:'#8a8a86'
 const VL={
   unchanged:{t:'No content changes',short:'Unchanged',cls:'v-original'},
   changed:{t:'Content changed',short:'Changed',cls:'v-local'},
-  missing:{t:'Not found in design',short:'Not found',cls:'v-missing'}};
+  missing:{t:'Not used in this design',short:'Not used',cls:'v-missing'}};
 function thresholds(){const k=ST.sens/100;return{s:.66-k*.36,c:.30-k*.17}}
 function classify(c,x0,y0,x1,y1,sel,T){let n=0,st=0,co=0,ea=0,eb=0;const{W}=c;
   for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){const i=y*W+x;if(sel&&!sel[i])continue;if(!c.mask[i])continue;n++;st+=c.sc[i];co+=c.dcol[i];ea+=c.eA[i];eb+=c.eB[i]}
   if(!n)return null;st/=n;co/=n;ea/=n;eb/=n;
   let type;if(eb>ea*2.2+25)type='removed';else if(ea>eb*2.2+25)type='added';else if(st<T.s*.75&&co>T.c*.8)type='recoloured';else type='changed';
   return{type,st,co,ea,eb}}
-function score(c,conf,marks,flip){
+function score(c,conf,marks,flip,manual){const inl=c.rect.inl||0,U=c.view;
   const{W,H,mask,mc}=c,n=W*H,T=thresholds();
   const raw=new Float32Array(n);for(let i=0;i<n;i++)raw[i]=mask[i]&&(c.sc[i]>T.s||(ST.recol&&c.dcol[i]>T.c))?1:0;
   const smv=blur(raw,W,H,2),ch=new Uint8Array(n);let cn=0;for(let i=0;i<n;i++)if(smv[i]>.42&&mask[i]){ch[i]=1;cn++}
@@ -230,17 +275,20 @@ function score(c,conf,marks,flip){
   const kept=[];for(const r of regs){if(r.cnt<Math.max(n*.0006,30)||r.x1-r.x0<5||r.y1-r.y0<5)continue;const k=classify(c,r.x0,r.y0,r.x1,r.y1,ch,T);if(k)kept.push({x:r.x0,y:r.y0,w:r.x1-r.x0,h:r.y1-r.y0,area:r.cnt/mc,...k})}
   regs.length=0;regs.push(...kept);regs.sort((a,b)=>b.area-a.area);
   // user-marked areas (logos): stored in original-photo fractions
-  const mk=(marks||[]).map((m,k)=>{const fx=flip?1-m.x-m.w:m.x,X0=Math.max(0,Math.floor(fx*W)),Y0=Math.max(0,Math.floor(m.y*H)),X1=Math.min(W,Math.ceil((fx+m.w)*W)),Y1=Math.min(H,Math.ceil((m.y+m.h)*H));
+  const mk=(marks||[]).map((m,k)=>{const fx=flip?1-m.x-m.w:m.x,ux=v=>(v-U.x0)/(U.x1-U.x0)*W,uy=v=>(v-U.y0)/(U.y1-U.y0)*H,
+      X0=clamp(Math.floor(ux(fx)),0,W),Y0=clamp(Math.floor(uy(m.y)),0,H),X1=clamp(Math.ceil(ux(fx+m.w)),0,W),Y1=clamp(Math.ceil(uy(m.y+m.h)),0,H),full=(ux(fx+m.w)-ux(fx))*(uy(m.y+m.h)-uy(m.y));
     let tot=0,vis=0,chg=0;for(let y=Y0;y<Y1;y++)for(let x=X0;x<X1;x++){const i=y*W+x;tot++;if(mask[i]){vis++;if(ch[i])chg++}}
     const box={x:X0,y:Y0,w:X1-X0,h:Y1-Y0,name:m.name||`Logo ${k+1}`};
-    if(!tot||vis/tot<.5)return{...box,status:'hidden',frac:0};
+    if(!tot||vis/tot<.5||vis/full<.5)return{...box,status:'hidden',frac:0};
     const frac=chg/vis;if(frac<.04)return{...box,status:'intact',frac};
     return{...box,status:classify(c,X0,Y0,X1,Y1,ch,T)?.type||'changed',frac}});
-  let v;if(conf<.42||(c.ham>=18&&c.edgeCorr<.4&&c.smatch<.45))v='missing';else v=regs.length||mk.some(m=>m.status!=='intact'&&m.status!=='hidden')?'changed':'unchanged';
+  let v;
+  // a photo that shares neither matching details nor edges with its best spot was not used here: say so instead of listing nonsense differences
+  if(conf<.42||(!inl&&!manual&&(c.edgeCorr<.45||c.rect.w<40))||(c.ham>=18&&c.edgeCorr<.4&&c.smatch<.45))v='missing';else v=regs.length||mk.some(m=>m.status!=='intact'&&m.status!=='hidden')?'changed':'unchanged';
   const counts={removed:0,changed:0,added:0,recoloured:0};regs.forEach(r=>counts[r.type]++);
   return{v,T,ch,chPct:cn/mc,regs,marks:mk,counts}}
 function explain(it){const s=it.sc,c=it.c;
-  if(s.v==='missing')return`Couldn't confidently find this photo in the design (only ${pct(Math.max(0,c.edgeCorr))}% of its edges line up with the best candidate). It may be unused, cropped very tightly or rotated. Use Adjust placement to position it by hand.`;
+  if(s.v==='missing')return`This design doesn't contain this photo: none of the photo's own details line up with it. If it shows the same person or object, it was made from a different picture or generated, so there is nothing to compare pixel by pixel. Run the AI inspection to compare logos, text, hands and objects by eye. If you know the photo is in there, use Adjust placement.`;
   const f=c.shift<.04?'':` Colour grading and filters (${c.shift<.1?'light':c.shift<.22?'moderate':'strong'}) were detected and ignored.`;
   if(s.v==='unchanged')return`Everything in the original photo is still there with the same shapes.${f}${s.marks.length?` All ${s.marks.length} marked area${s.marks.length>1?'s are':' is'} intact.`:''}`;
   const parts=Object.entries(s.counts).filter(e=>e[1]).map(([k,v])=>`${v} ${TYPES[k].t.toLowerCase()}`);
