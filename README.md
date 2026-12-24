@@ -41,6 +41,8 @@ Then open http://localhost:8000.
 
 ## Updating
 
+The live site is built from the `gh-pages` branch. Push changes to `main`, then `git push origin main:gh-pages` to publish them.
+
 When you change CSS or JS, bump the `?v=` numbers in `index.html` and the `CACHE` name and `?v=` entries in `sw.js`, so browsers pick up the new files.
 
 ## Limits
