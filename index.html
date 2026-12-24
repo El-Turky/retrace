@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Retrace · photo vs design forensics</title>
+<meta name="description" content="Check whether a design used your original photos as shot, retouched them, or rebuilt them with AI. Runs entirely in your browser.">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0f1012">
+<meta property="og:title" content="Retrace">
+<meta property="og:description" content="Photo vs design forensics: original, retouched or AI-regenerated?">
+<link rel="icon" href="assets/img/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/img/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/style.css?v=1">
+<script type="module" src="assets/js/main.js?v=1"></script>
+</head>
+<body>
+<canvas id="bg" aria-hidden="true"></canvas>
+<header>
+  <div class="wrap">
+    <a class="brand" href="#workspace" aria-label="Retrace home">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="none" stroke="currentColor" stroke-opacity=".25" stroke-width="2"/><g class="ap" fill="none" stroke="#ff5b3a" stroke-width="2.4" stroke-linecap="round"><path d="M20 4 L27 17"/><path d="M34 13 L25 24"/><path d="M33 29 L18 28"/><path d="M20 36 L13 23"/><path d="M6 27 L15 16"/><path d="M7 11 L22 12"/></g><circle cx="20" cy="20" r="4" fill="#ff5b3a"/></svg>
+      Retrace
+    </a>
+    <nav class="scroll" aria-label="Sections">
+      <a href="#workspace">Workspace</a><a href="#results">Results</a><a href="#forensics">Forensics</a><a href="#history">History</a><a href="#method">Method</a>
+    </nav>
+    <button class="btn sm hide" id="install">Install app</button>
+    <button class="iconbtn" id="kbBtn" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">?</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="hero">
+    <div>
+      <h1 id="h1" aria-label="Did the design use your real photos?">Did the design use your <span class="rot" id="rot">real photos</span>?</h1>
+    </div>
+    <div>
+      <p class="lede">Drop in the original photos and the finished design. Retrace finds each photo inside the design and checks, pixel by pixel, whether it was used as shot, retouched, or rebuilt by AI.</p>
+      <div class="stats" style="margin-top:18px">
+        <div><b id="stA">0</b><span>photos loaded</span></div>
+        <div><b id="stB">12</b><span>forensic checks</span></div>
+        <div><b>100%</b><span>runs in your browser</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="marq" aria-hidden="true"><div id="marq"></div></div>
+
+  <section id="workspace" style="padding-top:0">
+    <div class="ws">
+      <div class="card zone" id="zP">
+        <div class="zhead">
+          <div><h3>Raw photos</h3><p>The originals straight from the camera or photographer. Add as many as you like.</p></div>
+          <button class="btn sm" id="clrP">Clear</button>
+        </div>
+        <label class="drop" id="dP">
+          <input type="file" id="fP" accept="image/*" multiple aria-label="Add raw photos">
+          <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 8"/></svg>
+          <div class="t">Drop photos, click to browse, or paste</div><div class="s">JPEG, PNG, WebP · several at once</div></div>
+        </label>
+        <div class="thumbs" id="thumbs"></div>
+      </div>
+      <div class="card zone" id="zD">
+        <div class="zhead">
+          <div><h3>Design</h3><p>The poster, post, ad or layout that is supposed to use those photos.</p></div>
+        </div>
+        <label class="drop" id="dD">
+          <input type="file" id="fD" accept="image/*" aria-label="Add design">
+          <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h5"/><rect x="8" y="14" width="8" height="4" rx="1"/></svg>
+          <div class="t">Drop the design here</div><div class="s">One image · exported at the highest quality you have</div></div>
+        </label>
+        <div class="dprev" id="dprev"><img id="dimg" alt="Design preview"><div class="scan"></div><span class="meta" id="dmeta"></span><button class="x" id="clrD" aria-label="Remove design">×</button></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:18px">
+      <div class="ctl">
+        <div class="fld"><label for="sens">Sensitivity <b id="sensV">55</b></label><input type="range" id="sens" min="0" max="100" value="55"></div>
+        <div class="fld"><label for="prec">Precision</label><select id="prec"><option value="fast">Fast</option><option value="balanced" selected>Balanced</option><option value="precise">Precise</option></select></div>
+        <div class="fld"><label class="tog"><input type="checkbox" id="colr" checked> Ignore colour grading</label></div>
+        <div class="fld"><label class="tog"><input type="checkbox" id="mirr" checked> Also search mirrored</label></div>
+      </div>
+      <div class="actions">
+        <button class="btn pri" id="go">Analyse <span class="kbd" style="color:#fff;border-color:rgba(255,255,255,.4)">A</span></button>
+        <button class="btn" id="demo">Load sample set</button>
+        <span class="small muted" id="hint">Sample images are generated in your browser to show how a check looks.</span>
+      </div>
+      <div class="prog" id="prog"><div class="pbar"><i id="pbar"></i></div><div class="ptxt"><b id="ptxt" class="caret"></b><span id="ppct">0%</span></div></div>
+    </div>
+  </section>
+
+  <section id="results">
+    <div class="shead reveal"><div><h2>Results</h2><p>Each photo is located in the design, aligned, colour-matched, and compared on structure, texture and grain. A higher score means more of the original was replaced.</p></div>
+      <div class="actions" style="margin:0" id="exp"></div></div>
+    <div id="resBody"><div class="empty reveal">Add photos and a design, then press Analyse.</div></div>
+  </section>
+
+  <section id="forensics">
+    <div class="shead reveal"><div><h2>Design forensics</h2><p>Checks on the design file itself, independent of your photos: hidden metadata and AI labels, compression traces, noise consistency and the frequency spectrum.</p></div></div>
+    <div id="forBody"><div class="empty reveal">Forensics appear after the first analysis.</div></div>
+  </section>
+
+  <section id="claudeSec" class="hide">
+    <div class="shead reveal"><div><h2>Second opinion from Claude</h2><p>Sends the design, your photos and the measurements to Claude for a written read of the evidence. Nothing is sent until you press the button.</p></div></div>
+    <div class="card reveal"><button class="btn pri" id="askC">Ask Claude</button><div class="claudeout" id="cOut"></div></div>
+  </section>
+
+  <section id="history">
+    <div class="shead reveal"><div><h2>History</h2><p>Summaries of past checks, kept only in this browser. Images are not stored.</p></div><button class="btn sm" id="clrH">Clear history</button></div>
+    <div id="hBody"></div>
+  </section>
+
+  <section id="method">
+    <div class="shead reveal"><div><h2>How the checks work</h2><p>Re-using a real photo preserves its fingerprint: camera grain, micro-texture and edge positions survive resizing, cropping and colour grading. AI re-generation keeps the composition but invents a new fingerprint.</p></div></div>
+    <div class="steps reveal" id="steps"></div>
+    <div class="warnbox reveal">Retrace measures how much of each original photo survives in the design. It is strong evidence, not proof: heavy compression, sharpening, noise reduction and text or graphics laid over a photo also register as changes, and a design can contain AI elements that came from none of your photos. Check the highlighted regions yourself before drawing conclusions.</div>
+  </section>
+</main>
+<footer>Retrace <span id="ver"></span> · everything is processed locally in your browser; your images are never uploaded anywhere.</footer>
+
+<div class="loupe" id="loupe"><canvas width="170" height="170"></canvas></div>
+<div class="toast" id="toast" role="status"></div>
+
+<dialog id="alDlg" aria-label="Adjust alignment">
+  <div class="dh"><h3 id="alT">Adjust placement</h3><button class="iconbtn" id="alX" aria-label="Close">×</button></div>
+  <div class="db">
+    <p class="small muted">Drag the photo to move it. Drag the corner handle to resize (hold Shift to change the aspect ratio). Arrow keys nudge by 1 px, Shift+arrow by 10, + and − scale.</p>
+    <canvas class="alcv" id="alCv" tabindex="0" aria-label="Alignment canvas"></canvas>
+    <div class="vbar"><span class="lbl">Photo opacity</span><input type="range" id="alOp" min="0" max="100" value="55" aria-label="Photo opacity"><label class="tog small"><input type="checkbox" id="alFl"> Mirrored</label></div>
+    <div class="actions"><button class="btn pri" id="alGo">Apply and re-check</button><button class="btn" id="alAuto">Auto-detect again</button><span class="small muted" id="alInfo"></span></div>
+  </div>
+</dialog>
+
+<dialog id="kbDlg" aria-label="Keyboard shortcuts" style="max-width:480px">
+  <div class="dh"><h3>Keyboard shortcuts</h3><button class="iconbtn" id="kbX" aria-label="Close">×</button></div>
+  <div class="db kgrid">
+    <span class="kbd">A</span><span>Analyse</span>
+    <span class="kbd">S</span><span>Load sample set</span>
+    <span class="kbd">1 – 9, 0</span><span>Switch view mode on the last photo you touched</span>
+    <span class="kbd">L</span><span>Toggle loupe</span>
+    <span class="kbd">B</span><span>Toggle blink</span>
+    <span class="kbd">Ctrl / ⌘ V</span><span>Paste an image into the zone you last hovered</span>
+    <span class="kbd">?</span><span>Show this list</span>
+    <span class="kbd">Esc</span><span>Close dialogs</span>
+  </div>
+</dialog>
+</body>
+</html>
