@@ -1,6 +1,6 @@
 /* Retrace · engine — locating photos in the design, aligning and comparing them */
-import { $, $$, clamp, RM, frame, esc, pct, fmtB, store, mulberry, toast, cv, ctx, draw, pix, gray, blur, corr, sub, mul, sobel, HOT, COOL, ramp, mapImg, fft1, power2, radial, grayCanvas } from './util.js';
-import { featureLocate } from './features.js';
+import { $, $$, clamp, RM, frame, esc, pct, fmtB, store, mulberry, toast, cv, ctx, draw, pix, gray, blur, corr, sub, mul, sobel, HOT, COOL, ramp, mapImg, fft1, power2, radial, grayCanvas } from './util.js?v=7';
+import { featureLocate } from './features.js?v=7';
 
 /* ================= state ================= */
 const S={photos:[],design:null,res:null,lastCard:null,zone:'P',busy:false};

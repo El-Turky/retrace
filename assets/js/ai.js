@@ -2,9 +2,9 @@
    wrong hands, cut-out edges, and details that don't match the reference photos.
    Two uses: "check" compares the design with the photos in the workspace; "detect" (the AI Detection tab) needs one image only.
    Runs on the viewer's own Claude account when Retrace is opened inside Claude, or on the user's own Gemini API key elsewhere. */
-import { $, $$, clamp, esc, store, toast, ctx, draw, fmtB } from './util.js';
-import { S, loadAsset } from './engine.js';
-import { save } from './ui.js';
+import { $, $$, clamp, esc, store, toast, ctx, draw, fmtB } from './util.js?v=7';
+import { S, loadAsset } from './engine.js?v=7';
+import { save } from './ui.js?v=7';
 
 const AR={title:'فحص بالـ AI',major:'مهم',minor:'بسيط',ref:'الأصل',des:'الديزاين',fix:'الحل',ok:'اللي طلع سليم',none:'مفيش أخطاء واضحة في الديزاين.',dl:'تنزيل الصورة بالدواير',copy:'نسخ القايمة',n:n=>`عدد الملاحظات: ${n}`,
   ai:{likely:'غالبًا فيه AI',possible:'ممكن يكون فيه AI',unlikely:'مفيش علامات AI واضحة'},note:'الفحص ده رأي نموذج AI، وممكن يغلط أو يفوّت حاجة. راجع كل نقطة على الصورة قبل ما تبعتها للديزاينر.',wait:'بيفحص اللوجوهات والكتابة والإيدين والتفاصيل…',stop:'إيقاف',again:'فحص تاني',

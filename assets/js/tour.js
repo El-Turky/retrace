@@ -1,6 +1,6 @@
 /* Retrace · guided tutorial: spotlights each part of the page and explains it, step by step */
-import { $, frame } from './util.js';
-import { demo, S } from './ui.js';
+import { $, frame } from './util.js?v=7';
+import { demo, S } from './ui.js?v=7';
 
 const CHECK=[
   {t:'Welcome to Retrace',d:'Retrace compares your original photos with a finished design and shows what was changed in them: logos removed, swapped or recoloured, objects added or painted out. Colour grading and filters are ignored. This tour takes about a minute.'},

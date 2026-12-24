@@ -1,7 +1,7 @@
 /* Retrace service worker: caches the app shell so the tool works offline. Bump CACHE when files change. */
-const CACHE = 'retrace-v6';
-const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'assets/css/style.css?v=6', 'assets/js/main.js?v=6',
-  'assets/js/util.js', 'assets/js/engine.js', 'assets/js/features.js', 'assets/js/ai.js', 'assets/js/demo.js', 'assets/js/fx.js', 'assets/js/ui.js', 'assets/js/tools.js', 'assets/js/tour.js',
+const CACHE = 'retrace-v7';
+const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'assets/css/style.css?v=7', 'assets/js/main.js?v=7',
+  'assets/js/util.js?v=7', 'assets/js/engine.js?v=7', 'assets/js/features.js?v=7', 'assets/js/ai.js?v=7', 'assets/js/demo.js?v=7', 'assets/js/fx.js?v=7', 'assets/js/ui.js?v=7', 'assets/js/tools.js?v=7', 'assets/js/tour.js?v=7',
   'assets/img/icon.svg', 'assets/img/icon-192.png', 'assets/img/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
