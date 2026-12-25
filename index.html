@@ -17,8 +17,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/style.css?v=9">
-<script type="module" src="assets/js/main.js?v=9"></script>
+<link rel="stylesheet" href="assets/css/style.css?v=10">
+<script type="module" src="assets/js/main.js?v=10"></script>
 </head>
 <body>
 <canvas id="bg" aria-hidden="true"></canvas>
@@ -98,8 +98,8 @@
       <details class="aiset" id="aiSet"><summary>AI connection <span id="aiState" class="small muted">Not connected</span></summary>
         <p class="small muted autol">Comparing pixels can't see a melted engraving, a wrong hand or a badly redrawn crest, and it can't compare two different pictures. The AI inspection looks at the design like an editor, compares it with your photos, and circles every mistake.</p>
         <div id="aiOwn">
-          <p class="small muted">Connect it with your own Gemini API key from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>. The key stays in this browser. Anyone who can use this browser profile can use it, so remove it on shared computers. When you run an inspection, your images are sent to Google.</p>
-          <form id="aiForm" class="crow"><input class="inp" type="password" id="aiKey" autocomplete="off" placeholder="Gemini API key" aria-label="Gemini API key"><button class="btn" id="aiConn">Connect</button><button class="btn hide" type="button" id="aiForget">Remove key</button></form>
+          <p class="small muted">Connect it with your own Claude API key from the <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener noreferrer">Claude Console</a>, or a Gemini key from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>. The key stays in this browser and is sent only to that service. Anyone who can use this browser profile can use it, so give it a spending limit and remove it on shared computers. When you run an inspection, your images are sent to the service you connected.</p>
+          <form id="aiForm" class="crow"><input class="inp" type="password" id="aiKey" autocomplete="off" placeholder="Claude or Gemini API key" aria-label="Claude or Gemini API key"><button class="btn" id="aiConn">Connect</button><button class="btn hide" type="button" id="aiForget">Remove key</button></form>
           <div class="crow"><label class="small muted" for="aiModel">Model</label><select id="aiModel" disabled></select></div>
         </div>
         <p class="small muted hide" id="aiCl">Runs on your Claude account. When you run an inspection, your images are sent to Claude and it counts toward your usage.</p>

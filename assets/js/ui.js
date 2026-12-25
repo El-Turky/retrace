@@ -1,8 +1,8 @@
 /* Retrace · ui — workspace, results, viewers, logo marks, exports and history */
-import { $, $$, clamp, RM, frame, esc, pct, fmtB, store, toast, cv, ctx, draw, pix, gray, blur, corr, ramp, HOT } from './util.js?v=9';
-import { S, ST, loadAsset, srcOf, locate, compare, VL, TYPES, MARKS, score, explain } from './engine.js?v=9';
-import { grain, mkLand, mkShop, mkCan, logoNova } from './demo.js?v=9';
-import { countTo, scramble, typeText, observe } from './fx.js?v=9';
+import { $, $$, clamp, RM, frame, esc, pct, fmtB, store, toast, cv, ctx, draw, pix, gray, blur, corr, ramp, HOT } from './util.js?v=10';
+import { S, ST, loadAsset, srcOf, locate, compare, VL, TYPES, MARKS, score, explain } from './engine.js?v=10';
+import { grain, mkLand, mkShop, mkCan, logoNova } from './demo.js?v=10';
+import { countTo, scramble, typeText, observe } from './fx.js?v=10';
 
 /* ================= settings ================= */
 $('#sens').value=ST.sens;$('#sensV').textContent=ST.sens;$('#prec').value=ST.prec;$('#recol').checked=ST.recol;$('#mirr').checked=ST.mirr;

@@ -2,10 +2,10 @@
    wrong hands, cut-out edges, and details that don't match the reference photos.
    Two uses: "check" matches every object in the design with the same object in the photos (trophy with trophy, crest with crest)
    and says what differs, even when the design was made from another picture; "detect" (the AI Detection tab) needs one image only.
-   Runs on the viewer's own Claude account when Retrace is opened inside Claude, or on the user's own Gemini API key elsewhere. */
-import { $, $$, clamp, esc, store, toast, ctx, draw, fmtB } from './util.js?v=9';
-import { S, loadAsset } from './engine.js?v=9';
-import { save } from './ui.js?v=9';
+   Runs on the viewer's own Claude account when Retrace is opened inside Claude, or on the user's own Claude or Gemini API key elsewhere. */
+import { $, $$, clamp, esc, store, toast, ctx, draw, fmtB } from './util.js?v=10';
+import { S, loadAsset } from './engine.js?v=10';
+import { save } from './ui.js?v=10';
 
 const AR={title:'فحص بالـ AI',major:'مهم',minor:'بسيط',ref:'الأصل',des:'الديزاين',fix:'الحل',ok:'اللي طلع سليم',none:'مفيش أخطاء واضحة في الديزاين.',dl:'تنزيل الصورة بالدواير',copy:'نسخ القايمة',n:n=>`عدد الملاحظات: ${n}`,
   ai:{likely:'غالبًا فيه AI',possible:'ممكن يكون فيه AI',unlikely:'مفيش علامات AI واضحة'},note:'الفحص ده رأي نموذج AI، وممكن يغلط أو يفوّت حاجة. راجع كل نقطة على الصورة قبل ما تبعتها للديزاينر.',wait:'بيفحص اللوجوهات والكتابة والإيدين والتفاصيل…',stop:'إيقاف',again:'فحص تاني',
@@ -138,13 +138,24 @@ async function gFetch(path,key,body,signal){let r;
 async function gModels(key){const j=await gFetch('models?pageSize=1000',key),v=n=>+(n.match(/gemini-(\d+(?:\.\d+)?)/)||[])[1]||0;
   return(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')).map(m=>m.name.replace('models/','')).filter(n=>/^gemini-\d+(\.\d+)?-(flash|pro)(-preview)?$/.test(n))
     .sort((a,b)=>/preview/.test(a)-/preview/.test(b)||/pro/.test(a)-/pro/.test(b)||v(b)-v(a))}
+/* Claude API, called straight from the browser with the user's own key */
+const isClaude=k=>/^sk-ant-/.test(k||'');
+async function cFetch(path,key,body,signal){let r;
+  try{r=await fetch('https://api.anthropic.com/v1/'+path,{method:body?'POST':'GET',signal,headers:{'x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true',...(body?{'Content-Type':'application/json'}:{})},body:body&&JSON.stringify(body)})}
+  catch(e){throw{code:e.name==='AbortError'?'cancelled':'net'}}
+  const j=await r.json().catch(()=>({})),m=j.error?.message||'';if(!r.ok)throw{code:/credit balance|billing/i.test(m)||r.status===402?'credit':r.status===401?'ckey':r.status===429?'rate':r.status===529||r.status===503?'busy':'api',message:m||'HTTP '+r.status};return j}
+async function cModels(key){const j=await cFetch('models?limit=1000',key),rank=id=>[/opus/,/sonnet/,/haiku/].findIndex(x=>x.test(id))+1||9;
+  return(j.data||[]).filter(m=>m.type==='model'&&(!m.lifecycle||m.lifecycle==='active')&&m.capabilities?.image_input?.supported!==false).sort((a,b)=>rank(a.id)-rank(b.id)||String(b.created_at).localeCompare(String(a.created_at))).map(m=>(cfg.lim={...cfg.lim,[m.id]:m.max_tokens},m.id))}
 function parse(t){const a=t.indexOf('{'),b=t.lastIndexOf('}');try{return JSON.parse(t.slice(a,b+1))}catch(e){throw{code:'json'}}}
 async function ask(pics,signal,text,again){
   if(sample)return sample.json(text,{images:pics.map(p=>p.blob),modelTier:'complex',signal,...(again?{cache:false}:{})});
+  if(isClaude(cfg.key)){const content=[];for(let i=0;i<pics.length;i++)content.push({type:'text',text:`Image ${i+1}: ${pics[i].t}`},{type:'image',source:{type:'base64',media_type:'image/jpeg',data:await b64(pics[i].blob)}});content.push({type:'text',text});
+    const j=await cFetch('messages',cfg.key,{model:cfg.model,max_tokens:Math.min(32000,cfg.lim?.[cfg.model]||16000),messages:[{role:'user',content}]},signal);
+    if(j.stop_reason==='refusal')throw{code:'refused'};if(j.stop_reason==='max_tokens')throw{code:'json'};return parse((j.content||[]).filter(c=>c.type==='text').map(c=>c.text).join(''))}
   const parts=[];for(let i=0;i<pics.length;i++){parts.push({text:`Image ${i+1}: ${pics[i].t}`},{inlineData:{mimeType:'image/jpeg',data:await b64(pics[i].blob)}})}parts.push({text});
   const j=await gFetch(`models/${encodeURIComponent(cfg.model)}:generateContent`,cfg.key,{contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json'}},signal);
   const out=(j.candidates?.[0]?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||'').join('');if(!out)throw{code:'refused'};return parse(out)}
-const WHY={nothing:'The AI answered without comparing any object. Try again.',no_view:'Claude is not available in this view. Open the Retrace artifact in its own tab on claude.ai, then try again.',images_unavailable:'This view cannot send images to Claude. Open the Retrace artifact in its own tab on claude.ai, or update the Claude app, then try again.',upstream_error:'The connection to Claude was interrupted. Try again.',image_rejected:'Claude could not read one of the images. Try a JPEG or PNG version.',not_granted:'Claude was not allowed for this page. Reload and allow it to run the inspection.',sampling_disabled:'Claude is not available on this account.',rate_limited:'Usage limit reached. Try again later.',rate:'The API key reached its limit. Wait a little or pick another model.',key:'Google did not accept this API key.',net:'Could not reach the AI service. Check your connection.',json:'The answer was cut off. Try again.',invalid_json:'The answer was cut off. Try again.',refused:'The AI declined to inspect these images.',session_expired:'Sign in to Claude again.'};
+const WHY={ckey:'Claude did not accept this API key. Check that you copied all of it and that it is still active.',credit:'Your Claude API account has no credit. Add credit in the Claude Console, then try again.',busy:'Claude is busy right now. Try again in a minute.',nothing:'The AI answered without comparing any object. Try again.',no_view:'Claude is not available in this view. Open the Retrace artifact in its own tab on claude.ai, then try again.',images_unavailable:'This view cannot send images to Claude. Open the Retrace artifact in its own tab on claude.ai, or update the Claude app, then try again.',upstream_error:'The connection to Claude was interrupted. Try again.',image_rejected:'Claude could not read one of the images. Try a JPEG or PNG version.',not_granted:'Claude was not allowed for this page. Reload and allow it to run the inspection.',sampling_disabled:'Claude is not available on this account.',rate_limited:'Usage limit reached. Try again later.',rate:'The API key reached its limit. Wait a little or pick another model.',key:'Google did not accept this API key.',net:'Could not reach the AI service. Check your connection.',json:'The answer was cut off. Try again.',invalid_json:'The answer was cut off. Try again.',refused:'The AI declined to inspect these images.',session_expired:'Sign in to Claude again.'};
 
 /* ---------- running ---------- */
 const ready=()=>!!sample||!!(cfg.key&&cfg.model);
@@ -185,8 +196,8 @@ function waiting(kind){const el=$(BODY[kind]);el.innerHTML='<div class="card aic
 function connectCard(kind){const el=$(BODY[kind]);
   el.innerHTML=`<div class="card aic need"><h3>${IN_CLAUDE?'Claude could not start the mistake check':'One step left: find the mistakes'}</h3>
    <p>Distorted logos, melted engravings and wrong hands can only be found by an AI that looks at the picture. ${IN_CLAUDE?esc(WHY[why]||'Claude is not available in this view.'):'No AI is connected on this browser yet, so <b>that check has not run</b>. Once connected, Retrace matches each object in the design with the same object in your photo and tells you what differs.'}</p>
-   ${IN_CLAUDE?'<div class="actions"><button class="btn pri" data-b="retry">Try again</button></div>':`<form class="crow"><input class="inp" type="password" autocomplete="off" placeholder="Paste your Gemini API key" aria-label="Gemini API key"><button class="btn pri">Connect and find mistakes</button></form>
-   <p class="small muted" style="margin-top:10px">Get a key from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>. You do this once: the key stays in this browser. Your images are sent to Google when the check runs.</p>`}</div>`;
+   ${IN_CLAUDE?'<div class="actions"><button class="btn pri" data-b="retry">Try again</button></div>':`<form class="crow"><input class="inp" type="password" autocomplete="off" placeholder="Paste your Claude API key (sk-ant-…)" aria-label="Claude or Gemini API key"><button class="btn pri">Connect and find mistakes</button></form>
+   <p class="small muted" style="margin-top:10px">Get a key from the <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener noreferrer">Claude Console</a>. You do this once: the key stays in this browser, and your images go to Claude when the check runs. A <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Gemini key</a> works here too.</p>`}</div>`;
   el.querySelector('form')?.addEventListener('submit',async e=>{e.preventDefault();const i=el.querySelector('input'),b=el.querySelector('button');b.disabled=true;if(await connect(i.value.trim()))inspect(kind);else b.disabled=false});
   el.querySelector('[data-b=retry]')?.addEventListener('click',()=>{why='';start();inspect(kind)});
   el.scrollIntoView({behavior:'smooth',block:'start'})}
@@ -244,12 +255,12 @@ function render(R){if(R.kind==='check')return renderCheck(R);const t=R.lang==='a
   q('[data-b=re]').addEventListener('click',()=>inspect(R.kind,true))}
 
 /* ---------- setup ---------- */
-function status(){const s=$('#aiState');s.textContent=sample?'Uses your Claude account':IN_CLAUDE?(why?'Claude is not available in this view':'Connecting to Claude…'):ready()?`Connected: ${cfg.model}`:'Not connected';s.className='small '+(ready()?'v-original':'muted');$('#aiOwn').classList.toggle('hide',IN_CLAUDE);$('#aiCl').classList.toggle('hide',!IN_CLAUDE);$('#aiForget').classList.toggle('hide',!cfg.key)}
+function status(){const s=$('#aiState');s.textContent=sample?'Uses your Claude account':IN_CLAUDE?(why?'Claude is not available in this view':'Connecting to Claude…'):ready()?`Connected to ${isClaude(cfg.key)?'Claude':'Gemini'}: ${cfg.model}`:'Not connected';s.className='small '+(ready()?'v-original':'muted');$('#aiOwn').classList.toggle('hide',IN_CLAUDE);$('#aiCl').classList.toggle('hide',!IN_CLAUDE);$('#aiForget').classList.toggle('hide',!cfg.key)}
 function models(list){const s=$('#aiModel');s.innerHTML=list.map(m=>`<option>${esc(m)}</option>`).join('');s.disabled=!list.length;if(list.includes(cfg.model))s.value=cfg.model;else cfg.model=list[0]||''}
 $('#aiLang').value=cfg.lang;$('#aiAuto').checked=cfg.auto;if(cfg.model)models([cfg.model]);
 $('#aiLang').addEventListener('change',e=>{cfg.lang=e.target.value;keep()});$('#aiAuto').addEventListener('change',e=>{cfg.auto=e.target.checked;keep()});
 $('#aiModel').addEventListener('change',e=>{cfg.model=e.target.value;keep();status()});
-async function connect(key){if(!key)return false;try{const l=await gModels(key);if(!l.length)throw{code:'api',message:'No usable models on this key'};cfg.key=key;models(l);keep();$('#aiKey').value='';toast('AI connected');status();return true}catch(x){toast(WHY[x.code]||x.message||'Could not connect');return false}}
+async function connect(key){if(!key)return false;try{if(/^sk-ant-admin/.test(key))throw{message:'That is an admin key. Create a normal API key instead.'};const l=await(isClaude(key)?cModels:gModels)(key);if(!l.length)throw{code:'api',message:'No usable models on this key'};cfg.key=key;models(l);keep();$('#aiKey').value='';toast('AI connected');status();return true}catch(x){toast(WHY[x.code]||x.message||'Could not connect');return false}}
 $('#aiForm').addEventListener('submit',async e=>{e.preventDefault();const b=$('#aiConn');b.disabled=true;await connect($('#aiKey').value.trim());b.disabled=false});
 $('#aiForget').addEventListener('click',()=>{cfg.key='';cfg.model='';keep();models([]);status();toast('Key removed from this browser')});
 $('#aiGo').addEventListener('click',()=>inspect('check'));$('#dtGo').addEventListener('click',()=>inspect('detect'));
