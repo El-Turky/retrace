@@ -1,5 +1,5 @@
 /* Retrace · tools — social media helpers: crop & resize, compress, caption counter, carousel/grid splitter, watermark, palette, contrast */
-import { $, $$, clamp, toast, cv, ctx, esc, store, fmtB, frame } from './util.js?v=8';
+import { $, $$, clamp, toast, cv, ctx, esc, store, fmtB, frame } from './util.js?v=9';
 
 /* ---------- shared ---------- */
 const base=n=>(n||'image').replace(/\.[^.]+$/,'').replace(/[^\w\u0600-\u06FF-]+/g,'-').slice(0,40)||'image';

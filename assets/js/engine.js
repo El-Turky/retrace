@@ -1,6 +1,6 @@
 /* Retrace · engine — locating photos in the design, aligning and comparing them */
-import { $, $$, clamp, RM, frame, esc, pct, fmtB, store, mulberry, toast, cv, ctx, draw, pix, gray, blur, corr, sub, mul, sobel, HOT, COOL, ramp, mapImg, fft1, power2, radial, grayCanvas } from './util.js?v=8';
-import { featureLocate } from './features.js?v=8';
+import { $, $$, clamp, RM, frame, esc, pct, fmtB, store, mulberry, toast, cv, ctx, draw, pix, gray, blur, corr, sub, mul, sobel, HOT, COOL, ramp, mapImg, fft1, power2, radial, grayCanvas } from './util.js?v=9';
+import { featureLocate } from './features.js?v=9';
 
 /* ================= state ================= */
 const S={photos:[],design:null,res:null,lastCard:null,zone:'P',busy:false};
@@ -249,7 +249,7 @@ const MARKS={intact:{t:'Intact',c:'#35d0b4'},hidden:{t:'Not visible',c:'#8a8a86'
 const VL={
   unchanged:{t:'No content changes',short:'Unchanged',cls:'v-original'},
   changed:{t:'Content changed',short:'Changed',cls:'v-local'},
-  missing:{t:'Not used in this design',short:'Not used',cls:'v-missing'}};
+  missing:{t:'Different picture, compared by object',short:'By object',cls:'v-missing'}};
 function thresholds(){const k=ST.sens/100;return{s:.66-k*.36,c:.30-k*.17}}
 function classify(c,x0,y0,x1,y1,sel,T){let n=0,st=0,co=0,ea=0,eb=0;const{W}=c;
   for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){const i=y*W+x;if(sel&&!sel[i])continue;if(!c.mask[i])continue;n++;st+=c.sc[i];co+=c.dcol[i];ea+=c.eA[i];eb+=c.eB[i]}
@@ -288,7 +288,7 @@ function score(c,conf,marks,flip,manual){const inl=c.rect.inl||0,U=c.view;
   const counts={removed:0,changed:0,added:0,recoloured:0};regs.forEach(r=>counts[r.type]++);
   return{v,T,ch,chPct:cn/mc,regs,marks:mk,counts}}
 function explain(it){const s=it.sc,c=it.c;
-  if(s.v==='missing')return`This design doesn't contain this photo: none of the photo's own details line up with it. If it shows the same person or object, it was made from a different picture or generated, so there is nothing to compare pixel by pixel. The AI inspection compares logos, text, hands and objects by eye. If you know the photo is in there, use Adjust placement.`;
+  if(s.v==='missing')return`The design was made from a different picture than this one, so pixels can't be compared. The objects in both are compared one by one at the top of the results. If you know this exact photo is in the design, use Adjust placement.`;
   const f=c.shift<.04?'':` Colour grading and filters (${c.shift<.1?'light':c.shift<.22?'moderate':'strong'}) were detected and ignored.`;
   if(s.v==='unchanged')return`Everything in the original photo is still there with the same shapes.${f}${s.marks.length?` All ${s.marks.length} marked area${s.marks.length>1?'s are':' is'} intact.`:''}`;
   const parts=Object.entries(s.counts).filter(e=>e[1]).map(([k,v])=>`${v} ${TYPES[k].t.toLowerCase()}`);

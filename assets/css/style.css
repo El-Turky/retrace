@@ -358,3 +358,13 @@ textarea{width:100%;border-radius:14px;border:1px solid var(--line);background:v
 .need{border-color:var(--acc)}.need .crow{flex-wrap:wrap}.need .inp{flex:1 1 260px;width:auto}
 #aiBody,#dtBody{scroll-margin-top:90px}
 .zhead .btn{flex:none}
+/* object-by-object comparison */
+.ocount{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}.oc{border:1px solid var(--line);border-radius:12px;padding:7px 13px;font-size:14.5px}.oc b{font-size:18px}
+.oc.mistake,.obj.mistake .ov{color:var(--acc)}.oc.different,.obj.different .ov{color:var(--mid)}.oc.same{color:var(--ok)}
+.omaps{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin:6px 0 20px}.om{margin:0;flex:0 1 auto;max-width:min(100%,560px)}.om canvas{display:block;max-width:100%;max-height:72vh;border-radius:12px}.om figcaption{text-align:center;font-size:13.5px;color:var(--mute);margin-top:6px}
+.ogrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),1fr));gap:16px}
+.obj{border:1px solid var(--line);border-radius:14px;padding:14px}.obj.mistake{border-color:var(--acc)}
+.obj p{margin:8px 0 0}.obj ul{margin:8px 0 0;padding-inline-start:20px}.obj li{margin:3px 0}
+.oh{display:flex;align-items:center;gap:10px;margin-bottom:10px}.oh h4{flex:1;margin:0!important}.ov{font-size:13.5px;font-weight:600;text-align:end}
+.oh .num{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#ffd21f;color:#111}.obj.mistake .num{background:#ff2b1f;color:#fff}
+.lgv.same span{color:var(--ok)}.lgv small{color:var(--mute)}

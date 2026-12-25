@@ -1,8 +1,8 @@
 /* Retrace · ui — workspace, results, viewers, logo marks, exports and history */
-import { $, $$, clamp, RM, frame, esc, pct, fmtB, store, toast, cv, ctx, draw, pix, gray, blur, corr, ramp, HOT } from './util.js?v=8';
-import { S, ST, loadAsset, srcOf, locate, compare, VL, TYPES, MARKS, score, explain } from './engine.js?v=8';
-import { grain, mkLand, mkShop, mkCan, logoNova } from './demo.js?v=8';
-import { countTo, scramble, typeText, observe } from './fx.js?v=8';
+import { $, $$, clamp, RM, frame, esc, pct, fmtB, store, toast, cv, ctx, draw, pix, gray, blur, corr, ramp, HOT } from './util.js?v=9';
+import { S, ST, loadAsset, srcOf, locate, compare, VL, TYPES, MARKS, score, explain } from './engine.js?v=9';
+import { grain, mkLand, mkShop, mkCan, logoNova } from './demo.js?v=9';
+import { countTo, scramble, typeText, observe } from './fx.js?v=9';
 
 /* ================= settings ================= */
 $('#sens').value=ST.sens;$('#sensV').textContent=ST.sens;$('#prec').value=ST.prec;$('#recol').checked=ST.recol;$('#mirr').checked=ST.mirr;
@@ -66,7 +66,7 @@ function overall(){const R=S.res,found=R.items.filter(i=>i.sc.v!=='missing');
   const n=found.reduce((s,i)=>s+i.sc.regs.length,0),counts={removed:0,changed:0,added:0,recoloured:0};found.forEach(i=>Object.keys(counts).forEach(k=>counts[k]+=i.sc.counts[k]));
   const marks=found.flatMap(i=>i.sc.marks),badMarks=marks.filter(m=>m.status!=='intact'&&m.status!=='hidden').length,changedPh=found.filter(i=>i.sc.v==='changed').length;
   let title,cls,sub;
-  if(!found.length){title='Not made from these photos';cls='v-missing';sub='The design does not contain these photos, so there are no pixels to compare. Its mistakes are found by the AI inspection above.'}
+  if(!found.length){title='The design uses a different picture';cls='v-missing';sub='That is fine: the objects in both pictures are compared one by one above. Only the pixel comparison is skipped, because it needs the exact same photo.'}
   else if(!changedPh){title='No content changes found';cls='v-original';sub=`Everything in ${found.length>1?'the photos':'the photo'} is still there. Differences are only colour grading, filters, scaling or compression.${marks.length?` All ${marks.length} marked logo${marks.length>1?'s are':' is'} intact.`:''}`}
   else{title=`${n||badMarks} content change${(n||badMarks)===1?'':'s'} found`;cls='v-local';
     sub=`${Object.entries(counts).filter(e=>e[1]).map(([k,v])=>`${v} ${TYPES[k].t.toLowerCase()}`).join(' · ')||'Marked logos differ'} in ${changedPh} of ${found.length} photo${found.length>1?'s':''}. Colour grading and filters are ignored.${marks.length?` Marked logos: ${marks.length-badMarks} intact, ${badMarks} not.`:''}`}
