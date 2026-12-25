@@ -3,9 +3,9 @@
    Two uses: "check" matches every object in the design with the same object in the photos (trophy with trophy, crest with crest)
    and says what differs, even when the design was made from another picture; "detect" (the AI Detection tab) needs one image only.
    Runs on the viewer's own Claude account when Retrace is opened inside Claude, or on the user's own Claude or Gemini API key elsewhere. */
-import { $, $$, clamp, esc, store, toast, ctx, draw, fmtB } from './util.js?v=10';
-import { S, loadAsset } from './engine.js?v=10';
-import { save } from './ui.js?v=10';
+import { $, $$, clamp, esc, store, toast, ctx, draw, fmtB } from './util.js?v=11';
+import { S, loadAsset } from './engine.js?v=11';
+import { save } from './ui.js?v=11';
 
 const AR={title:'فحص بالـ AI',major:'مهم',minor:'بسيط',ref:'الأصل',des:'الديزاين',fix:'الحل',ok:'اللي طلع سليم',none:'مفيش أخطاء واضحة في الديزاين.',dl:'تنزيل الصورة بالدواير',copy:'نسخ القايمة',n:n=>`عدد الملاحظات: ${n}`,
   ai:{likely:'غالبًا فيه AI',possible:'ممكن يكون فيه AI',unlikely:'مفيش علامات AI واضحة'},note:'الفحص ده رأي نموذج AI، وممكن يغلط أو يفوّت حاجة. راجع كل نقطة على الصورة قبل ما تبعتها للديزاينر.',wait:'بيفحص اللوجوهات والكتابة والإيدين والتفاصيل…',stop:'إيقاف',again:'فحص تاني',
@@ -69,11 +69,11 @@ Reply with only this JSON, one entry per crop:
 {"items":[{"image":2,"verdict":"ok|wrong|suspect|unclear","detail":"what exactly is off, or empty when ok","fix":"short instruction for the designer, or empty when ok"}]}
 Write detail and fix in ${inLang()}. Keep each one short.`}
 const VD=v=>['ok','wrong','suspect','unclear'].includes(v)?v:'suspect';
-async function detect(my,again){
-  let second=true;const D=DT,max=sample?maxImg:14,pics=await detectPictures(max),j=await ask(pics,my.signal,detectPrompt(pics),again);
+async function detect(my,again,paste){
+  let second=true;const D=DT,max=sample?maxImg:14,pics=paste?wholes('detect'):await detectPictures(max),j=paste||await ask(pics,my.signal,detectPrompt(pics),again);
   const row=(f,logo)=>({title:String((logo?f?.name:f?.title)||''),detail:String(f?.detail||''),fix:String(f?.fix||''),verdict:VD(f?.verdict),logo,box:toBox(f?.box_2d,pics[(f?.image|0)-1])});
   const all=[...(Array.isArray(j?.logos)?j.logos:[]).slice(0,40).map(f=>row(f,true)),...(Array.isArray(j?.findings)?j.findings:[]).slice(0,20).map(f=>row(f,false))].filter(f=>f.title||f.detail);
-  const rank={wrong:0,suspect:1,ok:2,unclear:3},look=all.filter(f=>f.box).sort((a,b)=>rank[a.verdict]-rank[b.verdict]).slice(0,Math.max(0,max-1));
+  const rank={wrong:0,suspect:1,ok:2,unclear:3},look=paste?[]:all.filter(f=>f.box).sort((a,b)=>rank[a.verdict]-rank[b.verdict]).slice(0,Math.max(0,max-1));
   if(look.length){$(BODY.detect+' .aiw span').textContent=L().pass2;
     const crops=[pics[0]];for(const f of look){const b=f.box,p=Math.max(Math.max(b.w,b.h)*.3,Math.max(D.w,D.h)*.015),x=Math.max(0,b.x-p),y=Math.max(0,b.y-p),w=Math.min(D.w,b.x+b.w+p)-x,h=Math.min(D.h,b.y+b.h+p)-y,k=Math.min(6,900/Math.max(w,h));crops.push({t:f.title,blob:await jpeg(draw(D.img,w*k,h*k,x,y,w,h))})}
     try{const c=await ask(crops,my.signal,closerPrompt(look),again);for(const r of Array.isArray(c?.items)?c.items:[]){const f=look[(r?.image|0)-2];if(!f)continue;f.verdict=VD(r.verdict);f.detail=String(r.detail||(f.verdict==='ok'?'':f.detail));f.fix=f.verdict==='ok'?'':String(r.fix||f.fix)}}
@@ -162,16 +162,16 @@ const ready=()=>!!sample||!!(cfg.key&&cfg.model);
 function toBox(b,pic){if(!Array.isArray(b)||b.length!==4||!pic)return null;const v=b.map(Number);if(v.some(n=>!isFinite(n)))return null;const[X,Y,W,H]=pic.r,[y0,x0,y1,x1]=v.map(n=>clamp(n,0,1000)/1000);
   const x=X+Math.min(x0,x1)*W,y=Y+Math.min(y0,y1)*H,w=Math.abs(x1-x0)*W,h=Math.abs(y1-y0)*H;return w>1&&h>1?{x,y,w,h,A:pic.A}:null}
 const CV=v=>['mistake','different','same','unclear'].includes(v)?v:'unclear',texts=a=>(Array.isArray(a)?a:a?[a]:[]).map(String).filter(Boolean).slice(0,6);
-async function check(my,again){
+async function check(my,again,paste){
   const D=S.design,max=sample?maxImg:14,say=m=>{const e=$(BODY.check+' .aiw span');if(e)e.textContent=m};say(L().step1);
-  const pics=await pictures(max),j=await ask(pics,my.signal,matchPrompt(pics),again);if(S.design!==D)throw{code:'cancelled'};
+  const pics=paste?wholes('check'):await pictures(max),j=paste||await ask(pics,my.signal,matchPrompt(pics),again);if(S.design!==D)throw{code:'cancelled'};
   const at=(o,design)=>{const p=pics[(o?.image|0)-1];return p&&(p.A===D)===design?toBox(o.box_2d,p):null};
-  const objs=(Array.isArray(j?.objects)?j.objects:[]).slice(0,30).map(o=>({name:String(o?.name||''),box:at(o?.design,true),ref:at(o?.photo,false),v:CV(o?.verdict),diffs:texts(o?.differences),fix:'',first:true})).filter(o=>o.name&&(o.box||o.ref));
+  const objs=(Array.isArray(j?.objects)?j.objects:[]).slice(0,30).map(o=>({name:String(o?.name||''),box:at(o?.design,true),ref:at(o?.photo,false),v:CV(o?.verdict),diffs:texts(o?.differences),fix:paste?String(o?.fix||''):'',first:!paste})).filter(o=>o.name&&(o.box||o.ref));
   if(!objs.length)throw{code:'nothing'};   // an empty answer is a failure, never "no differences"
   for(const o of objs)if(!o.box){o.v='missing';o.first=false}
-  const probs=(Array.isArray(j?.problems)?j.problems:[]).slice(0,12).map(f=>{const p=pics[(f?.image|0)-1];return{name:String(f?.name||''),box:p?.A===D?toBox(f.box_2d,p):null,ref:null,v:'mistake',diffs:texts(f?.detail),fix:String(f?.fix||''),first:true}}).filter(o=>o.name);
+  const probs=(Array.isArray(j?.problems)?j.problems:[]).slice(0,12).map(f=>{const p=pics[(f?.image|0)-1];return{name:String(f?.name||''),box:p?.A===D?toBox(f.box_2d,p):null,ref:null,v:'mistake',diffs:texts(f?.detail),fix:String(f?.fix||''),first:!paste}}).filter(o=>o.name);
   // look at every object again, enlarged next to its partner; several requests when one can't carry them all
-  const rank={mistake:0,unclear:1,different:2,same:3},look=[...objs.filter(o=>o.box),...probs.filter(o=>o.box)].sort((a,b)=>rank[a.v]-rank[b.v]||!!b.ref-!!a.ref),per=Math.min(max,8),jobs=[];
+  const rank={mistake:0,unclear:1,different:2,same:3},look=paste?[]:[...objs.filter(o=>o.box),...probs.filter(o=>o.box)].sort((a,b)=>rank[a.v]-rank[b.v]||!!b.ref-!!a.ref),per=Math.min(max,8),jobs=[];
   for(let i=0;i<look.length&&jobs.length<4;i+=per)jobs.push(look.slice(i,i+per));
   if(look.length)say(L().step2(objs.length+probs.length));
   const done=await Promise.all(jobs.map(async job=>{try{const sh=[];for(const o of job)sh.push({t:o.name,blob:await jpeg(sheet(o.box,o.ref))});
@@ -191,14 +191,32 @@ async function inspect(kind='check',again=false){
   catch(e){if(e?.code==='cancelled')el.innerHTML='';else{console.warn('AI inspection',e);el.innerHTML=`<div class="card aic"><h3>${kind==='detect'?EN.dt:EN.title}</h3><p>${esc(WHY[e?.code]||'The AI inspection failed. Try again.')}</p>${e?.message||e?.code?`<p class="small muted">${esc(e.code||'')} ${esc(e.message||'')}</p>`:''}<div class="actions"><button class="btn pri">Try again</button></div></div>`;el.querySelector('.btn').addEventListener('click',()=>inspect(kind,true))}}
   finally{ctl=null;$('#aiGo').disabled=$('#dtGo').disabled=false;$('#dtPrev').classList.remove('scanning')}}
 
+/* Free, no key: the person asks any AI chat they already use, and pastes its answer back. Same instructions, same results screen. */
+const wholes=kind=>kind==='detect'?[{A:DT,r:[0,0,DT.w,DT.h],t:'the whole image'}]:[{A:S.design,r:[0,0,S.design.w,S.design.h],t:'the whole DESIGN'},...S.photos.slice(0,3).map((p,i)=>({A:p,r:[0,0,p.w,p.h],t:`the whole REFERENCE photo ${i+1}`}))];
+function chatPrompt(kind){const p=wholes(kind);return(kind==='detect'?detectPrompt(p):matchPrompt(p))+`
+
+This is your only look, so study small details closely before you answer: logos letter by letter, engraved figures, stone and metal, fingers, cut-out edges. ${kind==='detect'?'':`Name each concrete difference and what each side shows, such as "relief figures: separate players in the photo, melted shapes in the design". Use "mistake" when the design's version is wrong for the same real object, and "different" for another garment, pose, angle or light. For every object with the verdict "mistake", also add "fix": "short instruction for the designer". If the pictures were attached in another order, still use 1 for the design and 2${p.length>2?', 3…':''} for the photo${p.length>2?'s':''}. A stock-photo watermark is not a difference. `}
+Put the JSON in one code block and write nothing else.`}
+function freeWay(kind){const n=S.photos.length>1?'photos':'photo';return`<ol class="steps3">
+   <li><div><b>Copy the instructions</b><div class="actions"><button type="button" class="btn pri" data-b="ins">Copy instructions</button></div><textarea class="inp hide" data-b="raw" readonly rows="4" aria-label="Instructions"></textarea></div></li>
+   <li><div><b>Paste them into a free AI chat</b> and attach ${kind==='detect'?'the same image':`your <b>design first</b>, then your ${n}`}. Send it.<div class="actions"><a class="btn sm" href="https://claude.ai/new" target="_blank" rel="noopener noreferrer">Claude</a><a class="btn sm" href="https://gemini.google.com/app" target="_blank" rel="noopener noreferrer">Gemini</a><a class="btn sm" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT</a></div></div></li>
+   <li><div><b>Copy its answer and paste it here</b><textarea class="inp" data-b="ans" rows="4" dir="ltr" placeholder="Paste the whole answer" aria-label="AI answer"></textarea><p class="small v-local hide" data-b="err" role="alert"></p><div class="actions"><button type="button" class="btn pri" data-b="show">Show the mistakes</button></div></div></li></ol>`}
+function wireFree(el,kind){const q=b=>el.querySelector(`[data-b=${b}]`),D=kind==='detect'?DT:S.design;if(!q('ins'))return;
+  q('ins').addEventListener('click',async()=>{const t=chatPrompt(kind);try{await navigator.clipboard.writeText(t);toast('Instructions copied')}catch(e){const r=q('raw');r.value=t;r.classList.remove('hide');r.focus();r.select();toast('Press Ctrl+C to copy')}});
+  const show=async()=>{const err=m=>{q('err').textContent=m;q('err').classList.remove('hide')},v=q('ans').value;if(!v.trim())return err('Paste the AI answer first.');if((kind==='detect'?DT:S.design)!==D)return err('The picture changed. Run the check again.');
+    let j;try{j=parse(v)}catch(e){return err('That is not a complete answer. Copy the whole code block, from the first { to the last }.')}
+    try{const R=await(kind==='detect'?detect:check)(new AbortController(),false,j);if(kind==='detect'&&!R.logos.length&&!R.list.length&&!Array.isArray(j.findings))throw{code:'nothing'};R.pasted=true;render(R)}catch(e){console.warn(e);err(e?.code==='nothing'?'That answer does not list any objects. Make sure you attached the pictures and sent the copied instructions.':'That answer could not be read. Ask the AI to send only the JSON again.')}};
+  q('show').addEventListener('click',show)}
+
 /* No AI connected: say so where the findings would be, with the way to connect right there. Never fail silently. */
 function waiting(kind){const el=$(BODY[kind]);el.innerHTML='<div class="card aic"><div class="aiw"><i></i><span>Connecting to Claude. If it asks for permission, allow it…</span></div></div>';el.scrollIntoView({behavior:'smooth',block:'start'})}
-function connectCard(kind){const el=$(BODY[kind]);
-  el.innerHTML=`<div class="card aic need"><h3>${IN_CLAUDE?'Claude could not start the mistake check':'One step left: find the mistakes'}</h3>
-   <p>Distorted logos, melted engravings and wrong hands can only be found by an AI that looks at the picture. ${IN_CLAUDE?esc(WHY[why]||'Claude is not available in this view.'):'No AI is connected on this browser yet, so <b>that check has not run</b>. Once connected, Retrace matches each object in the design with the same object in your photo and tells you what differs.'}</p>
-   ${IN_CLAUDE?'<div class="actions"><button class="btn pri" data-b="retry">Try again</button></div>':`<form class="crow"><input class="inp" type="password" autocomplete="off" placeholder="Paste your Claude API key (sk-ant-…)" aria-label="Claude or Gemini API key"><button class="btn pri">Connect and find mistakes</button></form>
-   <p class="small muted" style="margin-top:10px">Get a key from the <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener noreferrer">Claude Console</a>. You do this once: the key stays in this browser, and your images go to Claude when the check runs. A <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Gemini key</a> works here too.</p>`}</div>`;
-  el.querySelector('form')?.addEventListener('submit',async e=>{e.preventDefault();const i=el.querySelector('input'),b=el.querySelector('button');b.disabled=true;if(await connect(i.value.trim()))inspect(kind);else b.disabled=false});
+function connectCard(kind){const el=$(BODY[kind]);if(ctl)ctl.abort();
+  el.innerHTML=`<div class="card aic need"><h3>${IN_CLAUDE?'Claude could not start the mistake check':'Find the mistakes: free, no key'}</h3>
+   <p>Distorted logos, melted engravings and wrong hands can only be found by an AI that looks at the picture. ${IN_CLAUDE?esc(WHY[why]||'Claude is not available in this view.'):'Any free AI chat can do that part, and Retrace turns its answer into numbered circles and a list.'}</p>
+   ${IN_CLAUDE?'<div class="actions"><button class="btn pri" data-b="retry">Try again</button></div>':''}
+   ${freeWay(kind)}${IN_CLAUDE?'':`<details class="auto"><summary>Do it automatically with an API key instead</summary><p class="small muted">With a key, one click does everything and each object also gets a zoomed-in second look. A Gemini key from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> has a free tier with daily limits; on it, Google may use your images to improve its products. A Claude key from the <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener noreferrer">Claude Console</a> is paid.</p><form class="crow"><input class="inp" type="password" autocomplete="off" placeholder="Gemini or Claude API key" aria-label="Gemini or Claude API key"><button class="btn">Connect and find mistakes</button></form><p class="small muted">The key stays in this browser.</p></details>`}</div>`;
+  wireFree(el,kind);
+  el.querySelector('form')?.addEventListener('submit',async e=>{e.preventDefault();const i=el.querySelector('form input'),b=el.querySelector('form button');b.disabled=true;if(await connect(i.value.trim()))inspect(kind);else b.disabled=false});
   el.querySelector('[data-b=retry]')?.addEventListener('click',()=>{why='';start();inspect(kind)});
   el.scrollIntoView({behavior:'smooth',block:'start'})}
 

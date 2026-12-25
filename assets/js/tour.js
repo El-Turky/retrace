@@ -1,6 +1,6 @@
 /* Retrace · guided tutorial: spotlights each part of the page and explains it, step by step */
-import { $, frame } from './util.js?v=10';
-import { demo, S } from './ui.js?v=10';
+import { $, frame } from './util.js?v=11';
+import { demo, S } from './ui.js?v=11';
 
 const CHECK=[
   {t:'Welcome to Retrace',d:'Retrace compares your original photos with a finished design and shows what was changed in them: logos removed, swapped or recoloured, objects added or painted out. Colour grading and filters are ignored. This tour takes about a minute.'},
@@ -33,7 +33,7 @@ const TOOLS=[
 const DETECT=[
   {el:'#dtZone',t:'AI Detection',d:'Add one photo or design, no original needed. You can drop it, click to browse, or paste it.'},
   {el:'#dtCtxF',t:'Say what it is (optional)',d:'A few words such as the club, the competition and the season help the AI know which logos to expect.'},
-  {el:'#aiSet',t:'Connect the AI',d:'The check is done by an AI model that receives your image. Connect it once here.'},
+  {el:'#aiSet',t:'Automatic AI (optional)',d:'You can check for free with any AI chat: Retrace gives you the instructions and reads the answer. Add a key here only if you want one-click checks.'},
   {el:'#dtGo',t:'Detect errors',d:'It lists every club crest, sponsor and badge, then zooms in on each one for a second look. Red circles are clear errors, yellow ones are suspicions to check against the official logo.'}];
 
 let steps=[],k=0,root=null,hole=null,tip=null,dims=[],raf=0,busy=false;

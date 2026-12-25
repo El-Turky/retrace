@@ -1,5 +1,5 @@
 /* Retrace · demo — procedurally generated sample photos */
-import { $, $$, clamp, RM, frame, esc, pct, fmtB, store, mulberry, toast, cv, ctx, draw, pix, gray, blur, corr, sub, mul, sobel, HOT, COOL, ramp, mapImg, fft1, power2, radial, grayCanvas } from './util.js?v=10';
+import { $, $$, clamp, RM, frame, esc, pct, fmtB, store, mulberry, toast, cv, ctx, draw, pix, gray, blur, corr, sub, mul, sobel, HOT, COOL, ramp, mapImg, fft1, power2, radial, grayCanvas } from './util.js?v=11';
 
 /* ================= sample set (generated) ================= */
 function grain(c,amt,seed){const x=ctx(c),id=x.getImageData(0,0,c.width,c.height),d=id.data,r=mulberry(seed);for(let i=0;i<d.length;i+=4){const n=(r()+r()+r()-1.5)*amt,l=(r()-.5)*amt*.5;d[i]+=n+l;d[i+1]+=n;d[i+2]+=n-l}x.putImageData(id,0,0);return c}

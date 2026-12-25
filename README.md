@@ -7,7 +7,7 @@ Three tools in one site. The pixel comparison and social tools run entirely in t
 Drop in the original photos and a finished design. Retrace finds each photo inside the design and shows what was changed in it: logos removed, swapped or recoloured, objects added or painted out. Colour grading and filters are ignored.
 
 - **Keypoint matching**: finds a photo even when only a small part of it is visible (split screens, tight crops), then compares just that part at full detail. A photo that wasn't used is reported as not used.
-- **AI inspection** (optional): pairs every object in the design with the same object in the photos (trophy parts, crests, ribbons, shirt, hands), zooms in on each pair side by side, and lists the differences as mistakes or ordinary differences. Works even when the design was made from another picture. Uses the viewer's Claude account inside Claude, or your own Claude or Gemini API key elsewhere (stored in localStorage, sent only to that service).
+- **AI inspection** (optional): pairs every object in the design with the same object in the photos (trophy parts, crests, ribbons, shirt, hands), zooms in on each pair side by side, and lists the differences as mistakes or ordinary differences. Works even when the design was made from another picture. Uses the viewer's Claude account inside Claude, a free copy-and-paste way with any AI chat and no key, or your own Claude or Gemini API key elsewhere (stored in localStorage, sent only to that service).
 - **Locate** (fallback): each photo is searched across the design at many scales (and mirrored), including photos the layout crops with a frame or lets bleed off the edge, then aligned to sub-pixel accuracy.
 - **Filter-proof compare**: a colour model learns the design's grade (curves, mixing, black and white, fades) and a local correction removes vignettes and uneven light, so only real content changes remain.
 - **Change types**: removed, added, changed, recoloured, each with before/after crops.
@@ -64,7 +64,7 @@ The live site is built from the `gh-pages` branch. Push changes to `main`, then 
 When you change CSS or JS, bump every `?v=` number together: in `index.html`, in `sw.js` (and its `CACHE` name) and in the `import` lines of all files in `assets/js`. Every file must use the same number, otherwise a browser can mix old cached files with new ones and the page stops working:
 
 ```bash
-sed -i 's/?v=10/?v=11/g' index.html sw.js assets/js/*.js && sed -i 's/retrace-v10/retrace-v11/' sw.js
+sed -i 's/?v=11/?v=12/g' index.html sw.js assets/js/*.js && sed -i 's/retrace-v11/retrace-v12/' sw.js
 ```
 
 ## Limits

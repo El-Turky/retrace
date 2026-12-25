@@ -368,3 +368,10 @@ textarea{width:100%;border-radius:14px;border:1px solid var(--line);background:v
 .oh{display:flex;align-items:center;gap:10px;margin-bottom:10px}.oh h4{flex:1;margin:0!important}.ov{font-size:13.5px;font-weight:600;text-align:end}
 .oh .num{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#ffd21f;color:#111}.obj.mistake .num{background:#ff2b1f;color:#fff}
 .lgv.same span{color:var(--ok)}.lgv small{color:var(--mute)}
+/* free way: three steps */
+.steps3{list-style:none;counter-reset:s;margin:18px 0 6px;padding:0;display:grid;gap:18px}
+.steps3>li{counter-increment:s;display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px}
+.steps3>li::before{content:counter(s);width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--acc);color:#fff;font-weight:700}
+.steps3 .actions{margin-top:10px}.steps3 textarea{width:100%;height:auto;padding:12px;margin-top:10px;resize:vertical;font:14px/1.5 ui-monospace,monospace}
+.auto{border-top:1px solid var(--line);margin-top:16px;padding-top:6px}.auto summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--mute);font-weight:600}
+.steps3 textarea.inp:not(.hide){display:block;width:100%}.steps3 a.btn{text-decoration:none;color:var(--ink,inherit)}

@@ -17,8 +17,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/style.css?v=10">
-<script type="module" src="assets/js/main.js?v=10"></script>
+<link rel="stylesheet" href="assets/css/style.css?v=11">
+<script type="module" src="assets/js/main.js?v=11"></script>
 </head>
 <body>
 <canvas id="bg" aria-hidden="true"></canvas>
@@ -95,10 +95,10 @@
         <span class="small muted" id="hint">The sample set is generated in your browser: a shop sign with its logo painted out, a can with a changed wordmark, and a filtered landscape with no changes.</span>
       </div>
       <div id="aiSlotC">
-      <details class="aiset" id="aiSet"><summary>AI connection <span id="aiState" class="small muted">Not connected</span></summary>
+      <details class="aiset" id="aiSet"><summary>Automatic AI (optional) <span id="aiState" class="small muted">Not connected</span></summary>
         <p class="small muted autol">Comparing pixels can't see a melted engraving, a wrong hand or a badly redrawn crest, and it can't compare two different pictures. The AI inspection looks at the design like an editor, compares it with your photos, and circles every mistake.</p>
         <div id="aiOwn">
-          <p class="small muted">Connect it with your own Claude API key from the <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener noreferrer">Claude Console</a>, or a Gemini key from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>. The key stays in this browser and is sent only to that service. Anyone who can use this browser profile can use it, so give it a spending limit and remove it on shared computers. When you run an inspection, your images are sent to the service you connected.</p>
+          <p class="small muted">You can use the free way without any key. To make it automatic, connect a Gemini key from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> (free tier with daily limits; Google may use your images to improve its products) or a paid Claude key from the <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener noreferrer">Claude Console</a>. The key stays in this browser and is sent only to that service. Anyone who can use this browser profile can use it, so give it a spending limit and remove it on shared computers. When you run an inspection, your images are sent to the service you connected.</p>
           <form id="aiForm" class="crow"><input class="inp" type="password" id="aiKey" autocomplete="off" placeholder="Claude or Gemini API key" aria-label="Claude or Gemini API key"><button class="btn" id="aiConn">Connect</button><button class="btn hide" type="button" id="aiForget">Remove key</button></form>
           <div class="crow"><label class="small muted" for="aiModel">Model</label><select id="aiModel" disabled></select></div>
         </div>
